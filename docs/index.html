@@ -4,75 +4,117 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Auto Job Resume Tailor</title>
-<meta name="description" content="Free, open-source Chrome extension: see your job match, tailor a 1-page resume and autofill applications.">
+<meta name="description" content="Free, open-source Chrome extension: see your job match, tailor a 1-page resume (Safe or All), and autofill applications.">
 <style>
-:root { --bg:#f7f7f5; --surface:#fff; --ink:#16181a; --muted:#6b7076; --line:#e8e8e4; --accent:#1f6f54; }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font: 17px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
-main { max-width: 920px; margin: 0 auto; padding: 0 16px; }
-section { padding: 40px 0; border-top: 1px solid var(--line); }
-header { padding: 64px 0 32px; }
-h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.08; letter-spacing: -.02em; }
-h2 { font-size: 24px; margin-bottom: 16px; }
-p.lead { font-size: 20px; color: var(--muted); margin: 16px 0 24px; max-width: 620px; }
-a { color: var(--accent); }
-.btn { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; padding: 12px 24px; border-radius: 10px; }
-.btn.line { background: var(--surface); color: var(--ink); border: 1px solid var(--line); margin-left: 8px; margin-top: 8px; }
-video, img { display: block; width: 100%; height: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
-figure { margin-top: 24px; } figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
-ol, ul { padding-left: 20px; } li { margin-bottom: 8px; }
-code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 15px; }
-footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+:root{--bg:#0b0b0d;--card:#151518;--line:#26262b;--ink:#f1f5f9;--muted:#9aa4b2;--accent:#2f9e76;--link:#5fd3a6}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+header{text-align:center;padding:56px 0 24px}
+h1{font-size:clamp(30px,5.5vw,46px);line-height:1.15;letter-spacing:-.02em}
+.tag{color:var(--muted);margin:12px auto 24px;max-width:640px;font-size:18px}
+.cta{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+a{color:var(--link)}
+.btn{display:inline-block;padding:11px 20px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;transition:transform .25s cubic-bezier(.34,1.4,.64,1),border-color .2s}
+.btn:hover{transform:translateY(-2px);border-color:var(--link)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#fff}
+video{display:block;width:100%;aspect-ratio:16/10;background:#000;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px #0008}
+.note{color:var(--muted);text-align:center;font-size:14px;margin:12px auto;max-width:760px}
+.chapters,nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0}
+.chapters button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:4px 12px;font:13px/1.5 inherit;cursor:pointer}
+.chapters button:hover,.chapters button.on{color:var(--ink);border-color:var(--link)}
+nav a{border:1px solid var(--line);border-radius:999px;padding:7px 16px;text-decoration:none}
+nav a:hover{border-color:var(--link)}
+section{padding-top:40px}
+h2{font-size:26px;letter-spacing:-.01em}
+.lead{color:var(--muted);margin:4px 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;transition:transform .25s cubic-bezier(.34,1.4,.64,1),border-color .2s}
+.card:hover{transform:translateY(-3px);border-color:#3a3a42}
+.shot{display:block;width:100%;aspect-ratio:16/11;background:#f4f5f3;border:0;padding:8px;cursor:zoom-in}
+.shot img{width:100%;height:100%;object-fit:contain;object-position:top}
+figcaption{padding:12px 16px 16px}
+h3{font-size:16px}
+figcaption p{color:var(--muted);font-size:15px}
+.vs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:16px}
+.vs div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.vs div:first-child{border-color:var(--accent)}
+.vs b{display:block;font-size:34px;color:var(--link);line-height:1.2}
+ul,ol{padding-left:20px;color:var(--muted)} li{margin-bottom:6px} li b{color:var(--ink)}
+code{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+dialog{margin:auto;border:0;background:none;max-width:96vw;max-height:94vh}
+dialog img{display:block;max-width:96vw;max-height:92vh;border-radius:10px;background:#fff;cursor:zoom-out}
+dialog::backdrop{background:#000d}
+footer{margin-top:48px;padding:24px 0 48px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;text-align:center}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Apply to jobs with a resume that fits.</h1>
-    <p class="lead">A free, open-source Chrome extension. See how your resume matches a job, tailor a 1-page version and autofill the application.</p>
-    <a class="btn" href="https://github.com/77sauravkr/Resume_Tailor_Extension/archive/refs/heads/main.zip">Download</a>
-    <a class="btn line" href="https://github.com/77sauravkr/Resume_Tailor_Extension">View code on GitHub</a>
-  </header>
+<div class="wrap">
+<header>
+  <h1>Auto Job Resume Tailor</h1>
+  <p class="tag">A free, open-source Chrome extension: see how you match a job, tailor a one-page resume and autofill the application.</p>
+  <div class="cta">
+    <a class="btn main" href="https://github.com/77sauravkr/Resume_Tailor_Extension/archive/refs/heads/main.zip">Download ZIP</a>
+    <a class="btn" href="https://github.com/77sauravkr/Resume_Tailor_Extension">View code</a>
+    <a class="btn" href="#install">How to install</a>
+  </div>
+</header>
 
-  <section>
-    <h2>Demo</h2>
-    <video controls muted playsinline preload="metadata" poster="screenshots/resume.png" src="demo.mp4"></video>
-    <figure><figcaption>All names and details shown are made-up sample data.</figcaption></figure>
-  </section>
+<video id="demo" controls muted playsinline preload="metadata" poster="poster.jpg" src="demo.mp4"></video>
+<div class="chapters" id="chapters"><button data-t="0">Upload your resume once</button><button data-t="4.5">Check what was read, and fix anything</button><button data-t="9">Add free AI keys (optional)</button><button data-t="15.1">Open a job</button><button data-t="17.7">Run AI scan: compares your real resume with the job</button><button data-t="21.2">Safe tailor</button><button data-t="27.3">Safe resume</button><button data-t="30.3">Compare Changes shows exactly what changed</button><button data-t="34">All tailor</button><button data-t="40.2">All resume</button><button data-t="43.2">Export as PDF or </button><button data-t="45.6">Use for Autofill: attach this tailored resume to forms</button><button data-t="48.8">Write a short, honest cover letter</button><button data-t="52.4">Autofill the application form</button><button data-t="57.3">You review every field and press Submit yourself</button></div>
+<p class="note">Built from real screens of the extension, with a made-up person and job. AI answers shown are sample answers.</p>
 
-  <section>
-    <h2>Match, then tailor</h2>
-    <div class="two">
-      <img src="screenshots/match.png" alt="Match score with matched and missing keywords">
-      <img src="screenshots/tailored.png" alt="Score after tailoring with the keywords that were added">
-    </div>
-    <figure><img src="screenshots/resume.png" alt="Tailored 1-page resume"><figcaption>One page, ready to save as PDF.</figcaption></figure>
-    <figure><img src="screenshots/autofill.png" alt="Application form filled automatically"><figcaption>Autofill. You review and submit.</figcaption></figure>
-  </section>
+<nav aria-label="Features"><a href="#setup">Set up</a><a href="#match">Match</a><a href="#tailor">Safe and All</a><a href="#apply">Apply</a><a href="#install">Install</a><a href="#privacy">Privacy</a></nav>
 
-  <section>
-    <h2>Install in two minutes</h2>
-    <ol>
-      <li>Download the ZIP (Code, then Download ZIP) and unzip it.</li>
-      <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
-      <li>Click <b>Load unpacked</b> and pick the unzipped folder.</li>
-      <li>Upload your resume. Add a free AI key in Settings if you want AI scoring and rewording.</li>
-    </ol>
-  </section>
+<section aria-label="Safe compared with All">
+  <h2>Safe or All?</h2>
+  <p class="lead">Same sample resume, same job, two choices.</p>
+  <div class="vs">
+    <div><h3>Safe</h3><b>41% → 88%</b><p class="lead">Adds what your resume backs up and what you can pick up in a few days. Leaves out Kubernetes and Kafka here. Easier to defend in an interview.</p></div>
+    <div><h3>All</h3><b>41% → 100%</b><p class="lead">Adds every skill the job asks for. A higher keyword score, but you must be able to talk about each one honestly.</p></div>
+  </div>
+</section>
 
-  <section>
-    <h2>Your data</h2>
-    <ul>
-      <li>No server of its own, no account, no analytics.</li>
-      <li>Your profile is stored in your browser.</li>
-      <li>If you add an AI key, resume and job text go straight to that provider.</li>
-      <li>It never stores or fills passwords.</li>
-    </ul>
-    <p style="margin-top:8px"><a href="https://github.com/77sauravkr/Resume_Tailor_Extension/blob/main/PRIVACY.md">Read the privacy policy</a></p>
-  </section>
+<section id="setup"><h2>Set up once</h2><p class="lead">Your resume becomes an editable profile that stays in your browser.</p><div class="grid"><figure class="card"><button class="shot" data-full="screenshots/import.png" aria-label="Enlarge: Import your resume"><img src="screenshots/import.png" alt="Import your resume" loading="lazy"></button><figcaption><h3>Import your resume</h3><p>PDF, DOCX or pasted text. No AI key needed to start.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/personal.png" aria-label="Enlarge: Personal details"><img src="screenshots/personal.png" alt="Personal details" loading="lazy"></button><figcaption><h3>Personal details</h3><p>Name, contact, address and links. Fix anything read wrongly.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/work.png" aria-label="Enlarge: Work experience"><img src="screenshots/work.png" alt="Work experience" loading="lazy"></button><figcaption><h3>Work experience</h3><p>One bullet per line. These bullets build your resume.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/content.png" aria-label="Enlarge: Resume content"><img src="screenshots/content.png" alt="Resume content" loading="lazy"></button><figcaption><h3>Resume content</h3><p>Summary, skill groups, projects and achievements.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/settings.png" aria-label="Enlarge: AI keys with backup"><img src="screenshots/settings.png" alt="AI keys with backup" loading="lazy"></button><figcaption><h3>AI keys with backup</h3><p>Gemini, Groq and OpenRouter. If one hits its limit, the next is tried.</p></figcaption></figure></div></section>
+<section id="match"><h2>Know your match</h2><p class="lead">Open a job posting and click the extension. The side panel reads the job.</p><div class="grid"><figure class="card"><button class="shot" data-full="screenshots/match.png" aria-label="Enlarge: Keyword match"><img src="screenshots/match.png" alt="Keyword match" loading="lazy"></button><figcaption><h3>Keyword match</h3><p>Free and instant: what your resume has and what it is missing.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/aiscan.png" aria-label="Enlarge: AI scan"><img src="screenshots/aiscan.png" alt="AI scan" loading="lazy"></button><figcaption><h3>AI scan</h3><p>On request, compares your real resume text with the job and marks each gap.</p></figcaption></figure></div></section>
+<section id="tailor"><h2>Tailor: Safe or All</h2><p class="lead">You choose how far to go. Both give a one-page resume.</p><div class="grid"><figure class="card"><button class="shot" data-full="screenshots/safe-pick.png" aria-label="Enlarge: Safe: what gets added"><img src="screenshots/safe-pick.png" alt="Safe: what gets added" loading="lazy"></button><figcaption><h3>Safe: what gets added</h3><p>Skills your resume backs up, plus ones you can learn fast. Hard ones are crossed out.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/safe-score.png" aria-label="Enlarge: Safe: after tailoring"><img src="screenshots/safe-score.png" alt="Safe: after tailoring" loading="lazy"></button><figcaption><h3>Safe: after tailoring</h3><p>See the new score and exactly which keywords were added or left out.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/safe-resume.png" aria-label="Enlarge: Safe: the resume"><img src="screenshots/safe-resume.png" alt="Safe: the resume" loading="lazy"></button><figcaption><h3>Safe: the resume</h3><p>One page, with matching keywords in bold.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/all-pick.png" aria-label="Enlarge: All: what gets added"><img src="screenshots/all-pick.png" alt="All: what gets added" loading="lazy"></button><figcaption><h3>All: what gets added</h3><p>Every gap is switched on, including hard ones. Only use what you can discuss.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/all-score.png" aria-label="Enlarge: All: after tailoring"><img src="screenshots/all-score.png" alt="All: after tailoring" loading="lazy"></button><figcaption><h3>All: after tailoring</h3><p>The highest keyword score, with every added skill listed.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/all-resume.png" aria-label="Enlarge: All: the resume"><img src="screenshots/all-resume.png" alt="All: the resume" loading="lazy"></button><figcaption><h3>All: the resume</h3><p>The same layout with every job keyword on it.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/compare.png" aria-label="Enlarge: Compare Changes"><img src="screenshots/compare.png" alt="Compare Changes" loading="lazy"></button><figcaption><h3>Compare Changes</h3><p>Green was added, red was removed. Check it before you send.</p></figcaption></figure></div></section>
+<section id="apply"><h2>Apply</h2><p class="lead">Export it, attach it and fill the form.</p><div class="grid"><figure class="card"><button class="shot" data-full="screenshots/export.png" aria-label="Enlarge: PDF and LaTeX"><img src="screenshots/export.png" alt="PDF and LaTeX" loading="lazy"></button><figcaption><h3>PDF and LaTeX</h3><p>Download the PDF, or copy the .tex source for Overleaf.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/useforautofill.png" aria-label="Enlarge: Use for Autofill"><img src="screenshots/useforautofill.png" alt="Use for Autofill" loading="lazy"></button><figcaption><h3>Use for Autofill</h3><p>Make this tailored resume the file that gets attached.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/cover.png" aria-label="Enlarge: Cover letter"><img src="screenshots/cover.png" alt="Cover letter" loading="lazy"></button><figcaption><h3>Cover letter</h3><p>A short letter from your profile and the job description.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/autofill.png" aria-label="Enlarge: Autofill the form"><img src="screenshots/autofill.png" alt="Autofill the form" loading="lazy"></button><figcaption><h3>Autofill the form</h3><p>Contact details, links, resume file and cover letter.</p></figcaption></figure><figure class="card"><button class="shot" data-full="screenshots/completion.png" aria-label="Enlarge: Completion list"><img src="screenshots/completion.png" alt="Completion list" loading="lazy"></button><figcaption><h3>Completion list</h3><p>See what was filled. Click an item to jump to that field.</p></figcaption></figure></div></section>
 
-  <footer>MIT licensed. The match score estimates keyword coverage; it is not an employer's own score.</footer>
-</main>
+<section id="install">
+  <h2>Install in two minutes</h2>
+  <ol>
+    <li><b>Download ZIP</b> above and unzip it.</li>
+    <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+    <li>Click <b>Load unpacked</b> and choose the unzipped folder.</li>
+    <li>Upload your resume. Add a free AI key in Settings if you want AI scan, rewording and cover letters.</li>
+  </ol>
+</section>
+
+<section id="privacy">
+  <h2>Your data</h2>
+  <ul>
+    <li>No server of its own, no account, no analytics.</li>
+    <li>Your profile and files are stored in your browser, not encrypted.</li>
+    <li>When you use an AI feature, resume and job text go straight to the provider you chose.</li>
+    <li>It never stores or fills passwords, and never presses Submit.</li>
+  </ul>
+  <p style="margin-top:8px"><a href="https://github.com/77sauravkr/Resume_Tailor_Extension/blob/main/PRIVACY.md">Read the privacy policy</a></p>
+</section>
+
+<footer>MIT licensed. The score estimates keyword coverage; it is not an employer's own score.</footer>
+</div>
+
+<dialog id="zoom"><img alt=""></dialog>
+<script>
+const video = document.getElementById("demo"), chips = [...document.querySelectorAll("#chapters button")];
+chips.forEach(b => b.onclick = () => { video.currentTime = +b.dataset.t + 0.05; video.play(); });
+video.addEventListener("timeupdate", () => { let on = 0; chips.forEach((b, i) => { if (video.currentTime >= +b.dataset.t) on = i; }); chips.forEach((b, i) => b.classList.toggle("on", i === on)); });
+const zoom = document.getElementById("zoom"), big = zoom.querySelector("img");
+document.querySelectorAll(".shot").forEach(s => s.onclick = () => { big.src = s.dataset.full; big.alt = s.querySelector("img").alt; zoom.showModal(); });
+zoom.onclick = () => zoom.close();
+</script>
 </body>
 </html>

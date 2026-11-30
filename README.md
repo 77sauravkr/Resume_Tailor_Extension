@@ -10,13 +10,13 @@ Plain JavaScript, Manifest V3, no build step, no server.
 
 ![Demo: match score, tailoring, 1-page resume and autofill](docs/demo.gif)
 
-[Watch as MP4](docs/demo.mp4). All names and details shown are made-up sample data.
+[Watch as MP4](docs/demo.mp4). All names and details shown are made-up sample data; AI answers in the video are sample answers.
 
 | Match score | After tailoring |
 |---|---|
-| <img src="docs/screenshots/match.png" width="360" alt="Match score and keyword gaps"> | <img src="docs/screenshots/tailored.png" width="360" alt="Score after tailoring"> |
+| <img src="docs/screenshots/match.png" width="360" alt="Match score and keyword gaps"> | <img src="docs/screenshots/safe-score.png" width="360" alt="Score after tailoring"> |
 
-![Tailored 1-page resume](docs/screenshots/resume.png)
+![Tailored 1-page resume](docs/screenshots/safe-resume.png)
 
 ![Filled application form](docs/screenshots/autofill.png)
 
