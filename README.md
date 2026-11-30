@@ -56,7 +56,7 @@ You need Google Chrome 116 or newer.
    git clone https://github.com/77sauravkr/Resume_Tailor_Extension.git
    ```
 
-   or use **Code → Download ZIP** on GitHub and unzip it.
+   or download the ZIP from the [latest release](https://github.com/77sauravkr/Resume_Tailor_Extension/releases/latest) and unzip it.
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and select the `Resume_Tailor_Extension` folder.
