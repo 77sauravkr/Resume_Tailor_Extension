@@ -127,17 +127,9 @@ $("btn-rescan").onclick = () => { manualJob = null; loadJob(true); };
 
 let scan = null, scanSeq = 0;
 
-function setScores(before, projected = null) {
+function setScores(before) {
   $("score-before").textContent = before;
-  if (projected !== null) {
-    $("score-after").textContent = projected + "%";
-    $("after-label").textContent = "Projected";
-    $("after-box").hidden = false;
-    $("score-arrow").hidden = false;
-  } else {
-    $("after-box").hidden = true;
-    $("score-arrow").hidden = true;
-  }
+  $("after-box").hidden = true; $("score-arrow").hidden = true;   // the after-score only appears once a resume is really tailored
 }
 
 $("btn-ai-scan").onclick = () => runScan(true);
@@ -220,10 +212,7 @@ function selectedGaps() { return scan ? scan.gaps.map(g => g.term).filter(k => !
 
 function updateScores() {
   if (!scan) return;
-  const total = scan.matched.length + scan.gaps.length;
-  const addCount = selectedGaps().length;
-  const projected = (total > 0 && addCount > 0) ? Math.min(100, Math.round(100 * (scan.matched.length + addCount) / total)) : null;
-  setScores(scan.score + "%", projected);
+  setScores(scan.score + "%");
 }
 
 $("gap-chips").addEventListener("click", e => {
