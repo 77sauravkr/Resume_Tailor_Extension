@@ -11,6 +11,13 @@ enableSidePanelOnClick();
 
 chrome.runtime.onInstalled.addListener(async details => {
   enableSidePanelOnClick();
+  if (details.reason === "update") {   // older versions could store a portal password: delete it
+    chrome.storage.local.get("autofillProfile").then(({ autofillProfile }) => {
+      if (!autofillProfile?.signup) return;
+      delete autofillProfile.signup;
+      chrome.storage.local.set({ autofillProfile });
+    });
+  }
   if (details.reason === "install") {
     chrome.tabs.create({ url: chrome.runtime.getURL("editor.html?setup=1") });
   }

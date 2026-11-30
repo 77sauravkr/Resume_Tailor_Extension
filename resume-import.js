@@ -11,7 +11,8 @@ const ResumeImport = (() => {
     }
     return [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([y, rowItems]) => {
       const sorted = rowItems.slice().sort((a, b) => a.x0 - b.x0);
-      const text = sorted.map(i => i.s).join(" ").replace(/\s+/g, " ").trim();
+      // Pieces that touch are one word (PDFs often store the "fi" ligature separately: "auto|fi|lls").
+      const text = sorted.map((it, i) => (i && it.x0 - sorted[i - 1].x1 > 1 ? " " : "") + it.s).join("").replace(/\s+/g, " ").trim();
       return { y, items: sorted, text };
     }).filter(r => r.text);
   }
@@ -304,7 +305,10 @@ const ResumeImport = (() => {
     for (let l of lines) {
       if (/^[•●▪◦·*]$/.test(l)) { out.push(""); open = true; continue; }
       if (BULLET_RE.test(l)) { out.push(l.replace(BULLET_RE, "")); open = true; continue; }
-      if (open && out.length) out[out.length - 1] = (out[out.length - 1] + " " + l).trim();
+      const prev = out[out.length - 1] || "";
+      // Many PDFs draw the bullet dot as a shape, so no marker reaches the text: join obvious line wraps.
+      const wrapped = prev && !/[.!?]$/.test(prev) && (/^[a-z]/.test(l) || /([,&/(:\u2013\u2014-]|\b(and|or|the|of|for|to|with|a|an|in|on|after|using|including|by))$/i.test(prev));
+      if ((open || wrapped) && out.length) out[out.length - 1] = (prev + " " + l).trim();
       else out.push(l);
     }
     return out.map(b => b.replace(/\s+([.,;])/g, "$1").trim()).filter(Boolean);
@@ -326,7 +330,9 @@ const ResumeImport = (() => {
     const sections = { header: [] };
     let cur = "header";
     for (const l of lines) {
-      const key = Object.keys(SECTION_RE).find(k => SECTION_RE[k].test(l));
+      const prev = (sections[cur] || []).slice(-1)[0] || "";
+      // "... (TUF) –" followed by a "Profile" link on its own line is a wrapped link label, not a new section.
+      const key = /[\u2013\u2014-]$/.test(prev) ? undefined : Object.keys(SECTION_RE).find(k => SECTION_RE[k].test(l));
       if (key) { cur = key; sections[cur] = sections[cur] || []; continue; }
       (sections[cur] = sections[cur] || []).push(l);
     }

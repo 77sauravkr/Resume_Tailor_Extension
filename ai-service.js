@@ -243,7 +243,7 @@ ${this._condenseJd(jobText, 7000)}
 
 RULES
 1. Rewrite each bullet at the same index, keeping every concrete fact, tool and noun of the original bullet. Mirror the JD's wording where the bullet already says the same thing.
-   You decide where the confirmed keywords fit best, spreading them naturally: Summary (strongest ones), and lightly rewording a few bullets across experience and projects (at most 4 bullets in total) ONLY where the bullet's existing work genuinely relates to the keyword, e.g. "built automation tests" -> "built test automation ... ", "debugged issues" -> "troubleshot ...". Use only the PRACTICE keywords listed above inside bullets. Tools, languages and clouds (AWS, Docker, CI/CD, Kubernetes ...) must NEVER appear in a bullet unless the original bullet already had them; they are added to Skills automatically. Never add new activities, metrics, scale or claims. When you weave a keyword, change at most 3 to 4 words and keep every other word of the original bullet exactly (e.g. "Built integration and automation tests, validated existing features..." -> "Built integration tests and test automation, validated existing features..."). Do not append clauses such as "contributing to ...". Leave bullets that do not relate unchanged.
+   You decide where the confirmed keywords fit best, spreading them naturally: Summary (strongest ones), and lightly rewording a few bullets across experience and projects (at most 4 bullets in total) ONLY where the bullet's existing work genuinely relates to the keyword, e.g. "built automation tests" -> "built test automation ... ", "debugged issues" -> "troubleshot ...". Use only the PRACTICE keywords listed above inside bullets. Tools, languages and clouds (AWS, Docker, CI/CD, Kubernetes ...) must NEVER appear in a bullet unless the original bullet already had them; they are added to Skills automatically. Never add new activities, metrics, scale or claims. When you weave a keyword, change at most 3 to 4 words and keep every other word of the original bullet exactly (e.g. "Wrote automation tests for the billing module" -> "Wrote test automation for the billing module"). Do not append clauses such as "contributing to ...". Leave bullets that do not relate unchanged.
 2. Same number of bullets per job/project as the input. Each bullet <= 115 characters, starts with a strong past-tense verb. Bold (**...**) at most 2 JD keywords per bullet.
 3. techStack: reorder only (JD matches first). Do not add or remove items.
 4. Skills: keep every category and every item; reorder so JD matches come first; each line <= 95 characters; no bold.
@@ -291,7 +291,7 @@ ${JSON.stringify({
     if (missing.some(m => !okTerm(m) && termRe(m).test(ai) && !termRe(m).test(orig))) return false;
     const filler = /minimal defects|high[- ]throughput|secure data exchange|world[- ]class|cutting[- ]edge|best[- ]in[- ]class|synerg/i;
     if (filler.test(ai) && !filler.test(orig)) return false;
-    // Every proper noun / tool name of the original (CloudStack, Ceph, React.js...) must survive.
+    // Every proper noun / tool name of the original (product names, React.js...) must survive.
     const aiLow = ai.toLowerCase();
     const proper = (orig.replace(/\*\*/g, "").match(/[A-Za-z][A-Za-z0-9.+#/-]*/g) || []).slice(1)
       .filter(t => /^[A-Z]/.test(t) || /[a-z][A-Z]/.test(t)).map(t => t.replace(/[.,]+$/, "").toLowerCase());
@@ -326,6 +326,7 @@ ${JSON.stringify({
   _reorderCsv(baseCsv, aiCsv) {
     const baseItems = String(baseCsv || "").split(",").map(s => s.trim()).filter(Boolean);
     const order = String(aiCsv || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (baseItems.some(it => /\band\b/i.test(it))) return baseItems.join(", ");   // "Unit, Integration and Load Testing" is one phrase
     const rank = it => { const i = order.indexOf(it.toLowerCase()); return i < 0 ? 999 : i; };
     return baseItems.map((it, i) => ({ it, i })).sort((a, b) => rank(a.it) - rank(b.it) || a.i - b.i).map(x => x.it).join(", ");
   }
@@ -402,8 +403,9 @@ ${JSON.stringify({
     const out = JSON.parse(JSON.stringify(base));
     const jd = analysis.jdLower || "";
     const rank = it => (jd && jd.includes(it.toLowerCase()) ? 0 : 1);
-    const sortCsv = csv => String(csv || "").split(",").map(s => s.trim()).filter(Boolean)
+    const sortItems = csv => String(csv || "").split(",").map(s => s.trim()).filter(Boolean)
       .map((it, i) => ({ it, i })).sort((a, b) => rank(a.it) - rank(b.it) || a.i - b.i).map(x => x.it).join(", ");
+    const sortCsv = csv => (/\band\b/i.test(String(csv || "")) ? String(csv) : sortItems(csv));   // keep phrase lists intact
     (out.skills || []).forEach(s => { s.items = this._clampSkills(sortCsv(s.items), 95); });
     (out.projects || []).forEach(x => { x.techStack = sortCsv(x.techStack); });
     out.summary = this._composeSummary(base, analysis);
@@ -503,7 +505,7 @@ ${JSON.stringify({
     if (!this.hasKey) throw new Error("NO_KEY");
     const prompt = `Extract this resume into JSON for a job-application autofill tool. Use only what is in the resume; use "" for unknown values. Dates as "YYYY-MM" (end of current job: "" and current:true).
 personal.phone = national digits only, personal.countryCode like "+91"; city/state/country separated.
-skillGroups: keep the resume's OWN categories, order and wording, and keep EVERY skill item; never drop or merge skills. Keep every bullet of every job and project, word for word. Keep degree and date text exactly as written (e.g. \"10th and 12th\").
+skillGroups: keep the resume's OWN categories, order and wording, and keep EVERY skill item; never drop or merge skills. Keep every bullet of every job and project, word for word. Keep degree and date text exactly as written (e.g. combined school classes stay combined).
 Return ONLY JSON:
 {"summary":"","personal":{"firstName":"","middleName":"","lastName":"","email":"","countryCode":"","phone":"","address":"","city":"","state":"","country":"","postalCode":"","linkedin":"","github":"","portfolio":""},
 "education":[{"school":"","location":"","degree":"","major":"","gpa":"","start":"","end":"","current":false}],

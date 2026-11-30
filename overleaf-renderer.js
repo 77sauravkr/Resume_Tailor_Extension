@@ -144,7 +144,7 @@ function buildOverleafResumeHTML(data, opts = {}) {
     <div class="entry" data-entry-type="experience" data-idx="${idx}">
       <div class="entry-row main"><span data-field="exp-role">${formatHtmlText(exp.role)}</span><span data-field="exp-date">${escapeHtml(exp.date)}</span></div>
       <div class="entry-row sub"><span data-field="exp-company">${formatHtmlText(exp.company)}</span><span data-field="exp-location">${formatHtmlText(exp.location || "")}</span></div>
-      <ul class="entry-bullets">${bullets(exp.bullets, 4)}</ul>
+      <ul class="entry-bullets">${bullets(exp.bullets, 6)}</ul>
     </div>`).join("");
 
   const projHtml = (data.projects || []).slice(0, 3).map((proj, idx) => `

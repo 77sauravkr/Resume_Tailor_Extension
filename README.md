@@ -4,6 +4,22 @@ A Chrome extension that fills job application forms for you and builds a 1-page 
 
 Plain JavaScript, Manifest V3, no build step, no server.
 
+**Website:** https://77sauravkr.github.io/Resume_Tailor_Extension/ · **Privacy:** [PRIVACY.md](PRIVACY.md)
+
+## Demo
+
+![Demo: match score, tailoring, 1-page resume and autofill](docs/demo.gif)
+
+[Watch as MP4](docs/demo.mp4). All names and details shown are made-up sample data.
+
+| Match score | After tailoring |
+|---|---|
+| <img src="docs/screenshots/match.png" width="360" alt="Match score and keyword gaps"> | <img src="docs/screenshots/tailored.png" width="360" alt="Score after tailoring"> |
+
+![Tailored 1-page resume](docs/screenshots/resume.png)
+
+![Filled application form](docs/screenshots/autofill.png)
+
 ## Contents
 
 - [Features](#features)
@@ -63,7 +79,7 @@ A key is optional, but it unlocks the AI features. One provider is enough. Addin
 1. Open https://console.groq.com/keys and sign in.
 2. Click **Create API Key** and give it a name.
 3. Copy the key right away. It is shown only once.
-4. In the extension, click ⚙ (Settings), paste it under **Groq API keys**.
+4. In the extension, click the settings icon (top right), paste it under **Groq API keys**.
 5. Set **Preferred engine** to Groq if you want it used first.
 6. Click **Save keys**, then **Test**.
 
@@ -71,7 +87,7 @@ Free tiers have rate limits that the provider can change. Check their website fo
 
 ## First-time setup
 
-The setup page opens after installation. You can reopen it any time with ⚙ in the side panel.
+The setup page opens after installation. You can reopen it any time with the settings icon in the side panel.
 
 1. **Import your resume** (PDF or DOCX, up to 10 MB).
 2. **Check every section.** Fix anything read wrongly, especially company names, dates and locations.
@@ -209,8 +225,9 @@ flowchart TB
 ## Privacy
 
 - Your profile, API keys and files are stored in your own browser. The project has no server.
-- Storage is **not encrypted**. This includes API keys and the optional sign-up password. Do not reuse an important password there.
+- Storage is **not encrypted**. This includes your API keys.
 - When you use an AI feature, resume text, job text and the question are **sent to the AI provider you chose**. Importing a resume with a key set sends the resume text too. Read that provider's data policy.
+- The extension never stores or fills passwords.
 - Autofill runs in the page, its subdomains and known job-system frames, not in other embedded frames such as ads.
 - Identity and banking questions (such as SSN, Aadhaar, PAN, date of birth) are not sent to AI for answers.
 - The extension asks for access to all sites so it can read job pages and fill forms.
@@ -237,3 +254,7 @@ flowchart TB
 ## Testing
 
 Manual test steps are in [TEST_PLAN.md](TEST_PLAN.md). After changing code, click **Reload** on `chrome://extensions` and reload open job tabs.
+
+## License
+
+[MIT](LICENSE). Bundled pdf.js (Apache-2.0) and Latin Modern fonts (GUST Font License) keep their own licenses.

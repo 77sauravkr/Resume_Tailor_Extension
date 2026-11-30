@@ -110,6 +110,7 @@ function renderJob() {
   let host = "";
   try { host = new URL(job.url).hostname.replace(/^www\./, ""); } catch (e) {}
   $("job-host").textContent = host || "No page";
+  $("jd-box").open = job.text.length < 60;   // nothing detected: show the box so it can be pasted
   renderMatch();
 }
 
@@ -144,11 +145,11 @@ $("btn-ai-scan").onclick = () => runScan(true);
 function renderMatch() {
   $("tailor-result").hidden = true;
   $("btn-ai-scan").hidden = true;
-  $("jd-count").textContent = job.text ? `${job.text.length} chars` : "";
+  $("jd-count").textContent = job.text ? `(${job.text.length} characters)` : "";
   if (AegisAutofillData.isEmpty(profile) || job.text.length < 60) {
     scanSeq++; scan = null;
     $("kw-wrap").hidden = true; $("kw-empty").hidden = false;
-    $("kw-empty").textContent = AegisAutofillData.isEmpty(profile) ? "Import your resume to see your match." : "Open a job posting (or paste the job description) to see how your resume matches.";
+    $("kw-empty").textContent = AegisAutofillData.isEmpty(profile) ? "Add your resume once. I'll do the rest." : "Open a job post and I'll show how you match.";
     $("btn-tailor").disabled = true; $("score-src").textContent = ""; $("fix-note").textContent = "";
     setScores("--");
     return;
@@ -162,7 +163,7 @@ async function runScan(useAi = false) {
   $("btn-ai-scan").hidden = true;
   const seq = ++scanSeq;
   $("kw-wrap").hidden = true; $("kw-empty").hidden = false;
-  $("kw-empty").textContent = "Scanning your resume against this job…";
+  $("kw-empty").innerHTML = 'Reading the job against your resume…<div class="progress"></div>';
   $("btn-tailor").disabled = true; $("score-src").textContent = ""; $("fix-note").textContent = "";
   setScores("…");
   const res = await chrome.runtime.sendMessage({ action: "SCAN_JOB", jobText: job.text, useAi }).catch(e => ({ success: false, error: e.message }));
@@ -189,7 +190,7 @@ async function runScan(useAi = false) {
   } else {
     const failed = res.aiNote && !["no-key", "on-demand"].includes(res.aiNote);
     $("btn-ai-scan").hidden = res.aiNote === "no-key";
-    $("score-src").textContent = "Keyword match only" + (failed ? " (AI scan failed)" : "");
+    $("score-src").textContent = failed ? "AI is resting (limit or key). Showing a keyword match for now." : "Keyword match only";
     if (failed) {
       const lines = res.aiNote.split(" | ").map(l => l.replace(/Invalid API Key|API key not valid[^.]*\.?/i, m => m).slice(0, 140));
       $("fix-note").replaceChildren(...lines.flatMap(l => { const d = document.createElement("div"); d.textContent = l; return [d]; }));
@@ -335,6 +336,19 @@ $("btn-autofill").onclick = async () => {
 };
 
 // ---------- Tailor ----------
+// The one signature moment: the score climbs from where you were to where you are.
+function countUp(el, from, to) {
+  el.classList.remove("pop");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = to + "%"; return; }
+  el.textContent = from + "%";
+  const start = performance.now();
+  const step = now => {
+    const k = Math.min(1, Math.max(0, (now - start) / 600));
+    el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))) + "%";
+    if (k < 1) requestAnimationFrame(step); else el.classList.add("pop");
+  };
+  requestAnimationFrame(step);
+}
 $("btn-tailor").onclick = async () => {
   if (AegisAutofillData.isEmpty(profile)) { say("Import your resume first.", "err"); return; }
   readJobInputs();
@@ -349,15 +363,18 @@ $("btn-tailor").onclick = async () => {
     if (/empty/i.test(res?.error || "")) openEditor("documents");
     return;
   }
-  $("score-after").textContent = res.after + "%";
   $("after-label").textContent = "After tailoring";
   $("after-box").hidden = false; $("score-arrow").hidden = false;
+  countUp($("score-after"), res.before, res.after);
   const r = $("tailor-result");
   r.hidden = false;
   const why = res.usedAI ? "" : res.aiNote && res.aiNote !== "no-key"
     ? ` AI failed (${res.aiNote.slice(0, 70)}), so only Skills and Summary were updated.`
     : " No AI key, so only Skills and Summary were updated.";
-  r.textContent = `ATS ${res.before}% → ${res.after}%` + (res.total ? ` (${res.hit} of ${res.total} job keywords are on your tailored resume).` : ".") + (res.skipped?.length ? ` Not added: ${res.skipped.join(", ")}.` : "") + (res.added?.length ? ` Added: ${res.added.join(", ")}.` : "") + why + " Opening your resume…";
+  const done = document.createElement("b");
+  done.textContent = `Done. Your resume${job.company ? " for " + job.company : ""} is ready.`;
+  r.replaceChildren(done, document.createTextNode(
+    (res.total ? `${res.hit} of ${res.total} job keywords are on it.` : "") + (res.added?.length ? ` Added: ${res.added.join(", ")}.` : "") + (res.skipped?.length ? ` Not added: ${res.skipped.join(", ")}.` : "") + why));
   chrome.runtime.sendMessage({ action: "OPEN_RESUME_VIEWER", mode: "tailored", company: job.company, role: job.role });
 };
 

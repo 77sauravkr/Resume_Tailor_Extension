@@ -1,0 +1,53 @@
+# Privacy Policy: Auto Job Resume Tailor
+
+Last updated: 1 December 2026
+
+This extension has no server of its own, no analytics, no ads and no accounts. The developer receives none of your data.
+
+## What is stored, and where
+Everything below is stored in your browser (`chrome.storage.local`) on your device:
+
+- Your profile: name, contact details, address, links, education, work history, skills, projects, achievements, and the resume and cover letter files you upload (kept in IndexedDB).
+- Optional answers used for application forms: work authorisation, sponsorship, salary, notice period, and equal-employment answers (such as gender, disability, veteran status, race).
+- Your AI API keys.
+- The latest tailored resume, cover letter, recent match results and saved answers to application questions.
+
+This storage is **not encrypted** by the extension. Anyone with access to your browser profile could read it.
+
+Removing the extension deletes this data.
+
+## What is sent to AI providers
+Nothing is sent to an AI provider unless you add an API key. When you do, text goes **directly from your browser** to the provider(s) whose keys you added (Google Gemini, Groq, OpenRouter). If one fails or hits its limit, the same request may be sent to another provider you added.
+
+| When | What is sent |
+|---|---|
+| Importing a resume | **The full resume text, including your name, email, phone and address if the resume has them** |
+| Clicking **Run AI scan** | Your summary, skills, work history, projects and education, plus the job description. Opening the side panel only does a keyword match on your device |
+| Tailoring a resume | Your summary, skills, work history and projects, plus the job description, role and company |
+| Generating a cover letter | Your name, summary, skills, work history and projects, plus the job description |
+| Autofill, for open-ended questions with no saved answer | Your name, summary, skills, work history, projects, notice period, expected salary, city and country, plus the question and job description |
+
+Your API keys and equal-employment answers are never included in AI requests. Identity and banking questions are not sent to AI.
+
+Each provider handles this data under its own terms. Some free tiers may use your requests to improve their models. Check before you use them:
+
+- Google Gemini: https://ai.google.dev/gemini-api/terms
+- Groq: https://groq.com/privacy-policy
+- OpenRouter: https://openrouter.ai/privacy
+
+The extension also downloads OpenRouter's public list of models when an OpenRouter key is used. No personal data is in that request.
+
+## What is shared with web pages
+When you click **Autofill**, your saved details (including equal-employment answers and the resume file) are typed into the form on the page you are viewing. Check the site before you click, and review the form before you submit. The extension does not submit forms for you, and it never stores or fills passwords.
+
+## Permissions, and why
+| Permission | Why |
+|---|---|
+| `storage` | Save your profile and settings on your device |
+| `activeTab`, `tabs` | Know which page you are on and open the editor and resume viewer |
+| `sidePanel` | Show the extension next to the job page |
+| `scripting` | Add the page script to tabs that were open before installation |
+| Access to all sites | Job postings and application forms live on thousands of different sites. The page script reads the job description and fills forms |
+
+## Contact
+Open an issue on the project's GitHub repository.

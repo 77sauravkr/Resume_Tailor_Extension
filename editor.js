@@ -56,8 +56,6 @@ const SECTIONS = [
     ["source", "How did you hear about us", { w: 3 }],
     ["notes", "Anything else we should know", { area: 1, w: 6 }]
   ] }] },
-  { id: "signup", title: "Sign-up", hint: "Used when a portal (e.g. Workday) requires an account. Stored only in this browser's local storage.",
-    blocks: [{ grid: "signup", fields: [["email", "Registration email", { type: "email", w: 6 }], ["password", "Password", { type: "password", w: 6 }]] }] },
   { id: "documents", title: "Documents", hint: "Your resume is attached to resume upload fields. PDF or DOCX, stored in IndexedDB.", blocks: [{ documents: true }] },
   { id: "settings", title: "Settings", hint: "AI key for resume extraction, tailoring and cover letters. Stored only in this browser.", blocks: [{ settings: true }], noSave: true }
 ];

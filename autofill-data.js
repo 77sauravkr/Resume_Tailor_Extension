@@ -37,7 +37,6 @@
         disability: "No", veteran: "No", gender: "", lgbtq: "No", race: ""
       },
       preferences: { salary: "", currentCtc: "", noticePeriod: "", startDate: "", source: "LinkedIn", notes: "" },
-      signup: { email: "", password: "" },
       documents: { resume: null, coverLetter: null, masterResume: null },
       coverLetterText: "",
       resumeText: "",
@@ -85,7 +84,6 @@
       .map(s => s.trim())
       .filter(s => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()))
       .join(", ");
-    out.signup.email = out.personal.email;
     return out;
   }
 
@@ -99,7 +97,6 @@
     if (next.skills) base.skills = next.skills;
     if (next.resume.summary) base.resume.summary = next.resume.summary;
     for (const k of ["skillGroups", "projects", "achievements"]) if (next.resume[k].length) base.resume[k] = next.resume[k];
-    if (!base.signup.email) base.signup.email = base.personal.email;
     return base;
   }
 
@@ -162,7 +159,6 @@
       skills: src.skills || "",
       eeo: { ...base.eeo, ...src.eeo },
       preferences: { ...base.preferences, ...src.preferences },
-      signup: { ...base.signup, ...src.signup },
       documents: { ...base.documents, ...src.documents },
       coverLetterText: src.coverLetterText || "",
       resumeText: src.resumeText || "",

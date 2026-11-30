@@ -283,6 +283,8 @@
       const mainEl = document.querySelector("main, article, #job-description, .job-description, [role='main']") || document.body;
       const clone = mainEl.cloneNode(true);
       clone.querySelectorAll("nav, header, footer, script, style, noscript, svg, button").forEach(el => el.remove());
+      // a detached clone has no layout, so innerText glues blocks together ("roleBuild"): add the breaks ourselves
+      clone.querySelectorAll("p, li, h1, h2, h3, h4, h5, div, br, label, tr").forEach(el => el.append(" "));
       text = clone.innerText || "";
     }
 

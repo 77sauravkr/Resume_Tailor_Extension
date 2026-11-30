@@ -4,7 +4,6 @@
 
   // Order matters: first match wins.
   const RULES = [
-    R("password", /pass(word|wd)/),
     R("prefFirst", /preferred.*first|nick[\s_-]*name/),
     R("prefLast", /preferred.*last/),
     R("firstName", /first[\s_-]*name|given[\s_-]*name|\bfname\b|forename/),
@@ -62,7 +61,7 @@
   const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  function valuesFrom(profile, hasPassword) {
+  function valuesFrom(profile) {
     const p = profile.personal, w = profile.work[0] || {}, e = profile.education[0] || {};
     const pref = profile.preferences, eeo = profile.eeo;
     const flatSkills = profile.skills || (profile.resume?.skillGroups || []).map(g => g.items).filter(Boolean).join(", ");
@@ -70,7 +69,7 @@
       firstName: p.firstName, middleName: p.middleName, lastName: p.lastName,
       prefFirst: p.prefFirst || p.firstName, prefLast: p.prefLast || p.lastName,
       fullName: [p.firstName, p.middleName, p.lastName].filter(Boolean).join(" "),
-      email: hasPassword && profile.signup.email ? profile.signup.email : p.email,
+      email: p.email,
       phoneType: p.phoneType, countryCode: p.countryCode, phone: p.phone,
       address: p.address, city: p.city, state: p.state, country: p.country,
       county: p.county, postalCode: p.postalCode,
@@ -84,7 +83,6 @@
       yearsExp: root.AegisAutofillData.yearsOfExperience(profile.work),
       authorized: eeo.authorized, sponsorship: eeo.sponsorship, veteran: eeo.veteran,
       disability: eeo.disability, lgbtq: eeo.lgbtq, gender: eeo.gender, race: eeo.race,
-      password: profile.signup.password,
       coverLetter: profile.coverLetterText, notes: pref.notes
     };
   }
@@ -574,8 +572,7 @@
       return !Array.from(el.querySelectorAll("input, button")).some(c => fieldSet.has(c));
     });
 
-    const hasPassword = fields.some(el => el.type === "password" && visible(el));
-    const baseValues = valuesFrom(profile, hasPassword);
+    const baseValues = valuesFrom(profile);
     const hasCountryCodeField = fields.some(el => match(describe(el).sig) === "countryCode");
     const getCtx = buildEntryIndexMap(fields);
 
@@ -586,6 +583,7 @@
     for (const el of fields) {
       const type = (el.type || "").toLowerCase();
       if (["hidden", "submit", "button", "image", "reset", "search"].includes(type) && !isCustomDropdown(el)) continue;
+      if (type === "password") continue;   // passwords are never read or filled
 
       if (type === "file") {
         const d = describe(el);
@@ -606,7 +604,7 @@
 
       const d = describe(el);
       const ctx = getCtx(el, d.sig);
-      const key = type === "email" ? "email" : type === "tel" ? "phone" : type === "password" ? "password" : match(d.sig, d.label);
+      const key = type === "email" ? "email" : type === "tel" ? "phone" : match(d.sig, d.label);
 
       if (type === "checkbox") {
         const val = resolveFieldValue(key, el, ctx, profile, baseValues);

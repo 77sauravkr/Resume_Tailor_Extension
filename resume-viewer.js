@@ -367,10 +367,17 @@ async function init() {
   const company = params.get("company") || tailoredRecord?.targetCompany || "";
   const role = params.get("role") || tailoredRecord?.targetRole || "";
   document.getElementById("title").textContent = useTailored ? `Resume for ${company || "this job"}` : "Your resume";
-  document.getElementById("sub").textContent = useTailored
-    ? [role, resume.atsBefore != null ? `ATS match ${resume.atsBefore}% → ${resume.atsAfter}%` + (resume.atsTotal ? ` (${resume.atsMatched}/${resume.atsTotal} keywords)` : "") : "",
-      resume.atsSkipped?.length ? `Not added: ${resume.atsSkipped.join(", ")}` : ""].filter(Boolean).join(" · ")
-    : resume.name || "";
+  const scored = useTailored && resume.atsBefore != null;
+  document.getElementById("sub").textContent = useTailored ? role : resume.name || "";
+  if (scored) {
+    document.getElementById("ats").hidden = false;
+    document.getElementById("ats-num").textContent = `${resume.atsBefore}% → ${resume.atsAfter}%`;
+    if (resume.atsTotal) document.getElementById("ats-label").textContent = `ATS match · ${resume.atsMatched} of ${resume.atsTotal} keywords`;
+  }
+  if (useTailored && resume.atsSkipped?.length) {
+    const el = document.getElementById("skipped");
+    el.hidden = false; el.textContent = `Not added: ${resume.atsSkipped.join(", ")}`;
+  }
   document.title = fileTitle(resume.name, useTailored ? company : "");
 
   if (useTailored && baseResume) document.getElementById("btn-diff").hidden = false;
