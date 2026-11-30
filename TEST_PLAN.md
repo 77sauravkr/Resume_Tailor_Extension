@@ -9,7 +9,7 @@ Folder: auto-job-resume-tailor-public (Chrome MV3, no build). Load unpacked at c
 4. Job not detected on tabs opened before install: panel injects content scripts (chrome.scripting) and retries.
 5. Groq JSON-mode ping failed (prompt lacked the word JSON).
 6. Country-code select ("India (+91)") now matches.
-7. Tailoring honesty: a bullet may only use skills that job/project already has; proper nouns (CloudStack, Ceph...) must survive; single sentence; no JD keyword the candidate lacks; original resume data never mutated. Tailoring = new summary, reordered skills, JD keywords bolded (max 2/bullet), most relevant bullets/projects first.
+7. Tailoring honesty: a bullet may only use skills that job/project already has; proper nouns (product names such as React.js...) must survive; single sentence; no JD keyword the candidate lacks; original resume data never mutated. Tailoring = new summary, reordered skills, JD keywords bolded (max 2/bullet), most relevant bullets/projects first.
 8. Cover letter: no invented years/agile/scale; plain hyphens only.
 9. Viewer simplified (header + Download PDF only). Panel/editor/viewer share one theme.
 
