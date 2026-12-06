@@ -121,7 +121,7 @@ function readJobInputs() {
 
 let matchTimer;
 for (const id of ["in-role", "in-company", "in-jd"]) {
-  $(id).addEventListener("input", () => { readJobInputs(); clearTimeout(matchTimer); matchTimer = setTimeout(renderMatch, 1200); });
+  $(id).addEventListener("input", () => { readJobInputs(); clearTimeout(matchTimer); matchTimer = setTimeout(renderMatch, 3000); });
 }
 $("btn-rescan").onclick = () => { manualJob = null; loadJob(true); };
 

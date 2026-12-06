@@ -160,7 +160,7 @@ class AIService {
     const prompt = `You are an ATS screener. Compare ONE resume to ONE job description. Be strict and honest.
 
 RESUME TEXT:
-${have.slice(0, 6000)}
+${have.slice(0, 4000)}
 
 JOB DESCRIPTION:
 ${jd}
@@ -173,7 +173,7 @@ For each decide status:
 For "matched" and "related" give "evidence": an EXACT short quote (3-10 words) copied from the resume text. For "missing" evidence is "".
 Return ONLY JSON: {"requirements":[{"term":"...","status":"matched|related|missing","evidence":"..."}]}`;
     try {
-      const parsed = JSON.parse(this._cleanJsonResponse(await this._callWithFallback(prompt, { maxTokens: 1500 })));
+      const parsed = JSON.parse(this._cleanJsonResponse(await this._callWithFallback(prompt, { maxTokens: 900 })));
       const norm = x => String(x || "").toLowerCase().replace(/[^a-z0-9+#.\s]/g, " ").replace(/\s+/g, " ").trim();
       const haveN = norm(have);
       const quoted = q => {
@@ -229,7 +229,7 @@ Return ONLY JSON: {"requirements":[{"term":"...","status":"matched|related|missi
     const prompt = `You tailor a candidate's resume to one job description for ATS keyword matching, WITHOUT inventing anything.
 
 CANDIDATE (truth, JSON):
-${JSON.stringify(ctx, null, 1)}
+${JSON.stringify(ctx)}
 
 TARGET ROLE: ${role || "(unknown)"}   COMPANY: ${company || "(unknown)"}
 JD KEYWORDS THE CANDIDATE HAS: ${JSON.stringify(analysis.matched)}
@@ -257,7 +257,7 @@ ${JSON.stringify({
 }, null, 1)}`;
 
     try {
-      const parsed = JSON.parse(this._cleanJsonResponse(await this._callWithFallback(prompt)));
+      const parsed = JSON.parse(this._cleanJsonResponse(await this._callWithFallback(prompt, { maxTokens: Math.min(3000, Math.max(1200, Math.ceil(JSON.stringify(ctx).length / 3) + 500)) })));
       return this._merge(parsed, base, analysis);
     } catch (err) {
       console.warn("[AI] tailoring fell back to heuristic:", err.message);
@@ -677,8 +677,10 @@ Return only the answer text.`;
       const wait = Math.max(5, Math.ceil((Math.min(...all.map(a => this._cool[this._keyId(a.key)])) - now) / 1000));
       throw new Error(`All keys are rate-limited or invalid right now. Retry in ~${wait}s, add another key, or fix the key in Settings.`);
     }
+    const est = Math.ceil(String(prompt).length / 3.4) + (opts.maxTokens || 3000);
     for (const a of ready) {
       try {
+        if (a.p === "groq") await this._pace(a.key, est);
         const r = a.p === "gemini" ? await this._callGemini(prompt, a.key, opts) : a.p === "groq" ? await this._callGroq(prompt, a.key, opts) : await this._callOpenRouter(prompt, a.key, opts);
         if (r?.trim()) return r;
       } catch (e) {
@@ -706,11 +708,37 @@ Return only the answer text.`;
     }
   }
 
+  // Groq free tier allows ~8k tokens per minute per model, counting the requested output size.
+  // Spread our calls so scan + tailor in the same minute do not trip it.
+  async _pace(key, est) {
+    const LIMIT = 6800, WINDOW = 60000;
+    AIService._tpm = AIService._tpm || {};
+    const w = AIService._tpm[key] = (AIService._tpm[key] || []).filter(x => Date.now() - x.t < WINDOW);
+    if (est < LIMIT) {
+      let used = w.reduce((n, x) => n + x.n, 0);
+      while (used + est > LIMIT && w.length) {
+        const wait = w[0].t + WINDOW - Date.now() + 300;
+        if (wait > 45000) break;
+        await new Promise(r => setTimeout(r, Math.max(wait, 200)));
+        while (w.length && Date.now() - w[0].t >= WINDOW) w.shift();
+        used = w.reduce((n, x) => n + x.n, 0);
+      }
+    }
+    w.push({ t: Date.now(), n: est });
+  }
+
   _apiError(name, status, body, retryAfter) {
     let msg = String(body || "");
     try { msg = JSON.parse(msg).error?.message || msg; } catch (e) {}
     const e = new Error(`${name} ${status}: ${msg.replace(/\s+/g, " ").slice(0, 110)}`);
-    e.status = status; e.retryAfter = retryAfter;
+    e.status = status;
+    let secs = parseFloat(retryAfter) || 0;
+    const m = /try again in\s+(?:(\d+)m)?\s*([\d.]+)(ms|s)/i.exec(msg);
+    if (!secs && m) secs = (m[3] === "ms" ? parseFloat(m[2]) / 1000 : parseFloat(m[2])) + (m[1] ? +m[1] * 60 : 0);
+    const g = /retry(?:Delay)?\D{0,6}([\d.]+)s/i.exec(String(body || ""));
+    if (!secs && g) secs = parseFloat(g[1]);
+    e.retryAfter = secs;
+    e.daily = /per day|PerDay|daily/i.test(msg) || /PerDay/.test(String(body || ""));
     return e;
   }
 
