@@ -11,6 +11,7 @@ Everything below is stored in your browser (`chrome.storage.local`) on your devi
 - Optional answers used for application forms: work authorisation, sponsorship, salary, notice period, and equal-employment answers (such as gender, disability, veteran status, race).
 - Your AI API keys.
 - The latest tailored resume, cover letter, recent match results and saved answers to application questions.
+- Your application tracker (company, job title, link, status, notes) and your recent tailored resumes, so you can reopen them. You can delete any of them on the Applications page.
 
 This storage is **not encrypted** by the extension. Anyone with access to your browser profile could read it.
 

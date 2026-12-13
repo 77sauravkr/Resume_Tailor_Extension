@@ -109,7 +109,10 @@
   function toResumeProfile(profile) {
     const p = normalize(profile);
     const pe = p.personal, r = p.resume;
-    const links = [["LinkedIn", pe.linkedin], ["GitHub", pe.github], ["Portfolio", pe.portfolio]]
+    // The "portfolio" field also holds LeetCode / Behance / Medium links: label by the site, not "Portfolio".
+    const SITE = { "leetcode.com": "LeetCode", "behance.net": "Behance", "medium.com": "Medium", "dev.to": "DEV", "kaggle.com": "Kaggle", "codeforces.com": "Codeforces", "codechef.com": "CodeChef", "hackerrank.com": "HackerRank", "dribbble.com": "Dribbble" };
+    const siteLabel = u => { try { return SITE[new URL(u).hostname.replace(/^www\./, "")] || "Portfolio"; } catch { return "Portfolio"; } };
+    const links = [["LinkedIn", pe.linkedin], ["GitHub", pe.github], [siteLabel(pe.portfolio), pe.portfolio]]
       .filter(([, u]) => u).map(([label, url]) => ({ label, url }));
     return {
       name: [pe.firstName, pe.middleName, pe.lastName].filter(Boolean).join(" "),

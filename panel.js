@@ -50,7 +50,8 @@ async function sendToTab(tabId, msg, frameId = undefined) {
 
 // ---------- Profile / rows ----------
 async function loadProfile() {
-  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig"]);
+  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications"]);
+  $("tracker-count").textContent = (s.applications || []).length ? `${s.applications.length} saved` : "";
   const cfg = s.aiConfig || {};
   $("key-hint").hidden = !!((cfg.geminiKeys || []).some(Boolean) || (cfg.groqKeys || []).some(Boolean) || (cfg.openrouterKeys || []).some(Boolean) || cfg.groqKey);
   profile = AegisAutofillData.normalize(s.autofillProfile);
@@ -344,7 +345,7 @@ $("btn-tailor").onclick = async () => {
   const btn = $("btn-tailor");
   btn.disabled = true; btn.textContent = "Tailoring…";
   const res = await chrome.runtime.sendMessage({
-    action: "TAILOR_RESUME", jobText: job.text, targetRole: job.role, targetCompany: job.company, addKeywords: selectedGaps(), requirements: scan?.requirements || []
+    action: "TAILOR_RESUME", jobText: job.text, targetRole: job.role, targetCompany: job.company, url: job.url, addKeywords: selectedGaps(), requirements: scan?.requirements || []
   });
   btn.disabled = false; btn.textContent = "Tailor Resume";
   if (!res?.success) {
@@ -393,6 +394,7 @@ $("btn-settings").onclick = () => openEditor("settings");
 $("btn-addkey").onclick = () => openEditor("settings");
 $("row-info").onclick = () => openEditor("personal");
 $("row-resume").onclick = () => openEditor("documents");
+$("row-tracker").onclick = () => chrome.runtime.sendMessage({ action: "OPEN_TRACKER" });
 $("btn-setup").onclick = () => openEditor("", true);
 $("btn-another").onclick = () => { $("completion").hidden = true; say(""); manualJob = null; loadJob(true); };
 
@@ -413,7 +415,9 @@ chrome.tabs.onUpdated.addListener((id, info) => {
 });
 const resumeSig = p => JSON.stringify(AegisAutofillData.toResumeProfile(p));
 chrome.storage.onChanged.addListener(async (c, area) => {
-  if (area !== "local" || (!c.autofillProfile && !c.aiConfig)) return;
+  if (area !== "local") return;
+  if (c.applications) $("tracker-count").textContent = (c.applications.newValue || []).length ? `${c.applications.newValue.length} saved` : "";
+  if (!c.autofillProfile && !c.aiConfig) return;
   const prevSig = resumeSig(profile);
   await loadProfile();
   if (c.aiConfig || resumeSig(profile) !== prevSig) renderMatch();

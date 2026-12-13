@@ -177,6 +177,11 @@ async function saveEdits() {
     tailoredRecord.data = currentData();
     tailoredRecord.editedAt = Date.now();
     await chrome.storage.local.set({ latestTailoredResume: tailoredRecord });
+    if (tailoredRecord.historyId) {   // keep the saved version in step with the edits
+      const { resumeHistory = [] } = await chrome.storage.local.get("resumeHistory");
+      const h = resumeHistory.find(x => x.id === tailoredRecord.historyId);
+      if (h) { h.data = tailoredRecord.data; await chrome.storage.local.set({ resumeHistory }); }
+    }
   } else {
     const data = currentData();
     await chrome.storage.local.set({ masterGenericResume: data, candidateProfile: data });

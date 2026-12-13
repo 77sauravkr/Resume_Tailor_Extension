@@ -45,6 +45,8 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Cover letter | Writes a short cover letter from your profile and the job | Yes |
 | Screening answers | Suggests answers to application questions | Yes |
 | Export | PDF, `.tex` (Overleaf), and "Use for Autofill" | No |
+| Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes and its resume | No |
+| Resume history | Reopen any of your last tailored resumes later | No |
 
 ## Install
 

@@ -373,6 +373,19 @@ const ResumeImport = (() => {
     const queue = urls.filter(u => !used.has(u));
     const nextLink = () => queue.shift() || "";
 
+    // location from the contact lines: "City, State, Country" or "City, Country" (no digits, @ or links)
+    const COUNTRY = /^(india|usa|united states|us|uk|united kingdom|canada|germany|singapore|australia|uae|united arab emirates)$/i;
+    let city = "", state = "", country = "";
+    for (const seg of header.join(" | ").split(/\s*[|•·●▪]\s*/)) {
+      if (/[@\d:/]|https?|www\./i.test(seg)) continue;
+      const parts = seg.split(",").map(x => x.trim());
+      if (parts.length < 2 || parts.length > 3 || !parts.every(x => /^[A-Za-z][A-Za-z .'-]{1,30}$/.test(x))) continue;
+      if (!COUNTRY.test(parts[parts.length - 1]) && parts.length === 2 && !/^[A-Z]{2}$/.test(parts[1])) continue;
+      if (COUNTRY.test(parts[parts.length - 1])) { country = parts.pop(); }
+      [city, state] = [parts[0] || "", parts[1] || ""];
+      break;
+    }
+
     // skills
     const skillGroups = [];
     for (const l of bulletsOf(sec("skills"))) {
@@ -439,7 +452,7 @@ const ResumeImport = (() => {
 
     return {
       summary: sec("summary").join(" "),
-      personal: { firstName: nameParts[0] || "", lastName: nameParts.slice(1).join(" "), email, countryCode: cc, phone: digits, linkedin, github, portfolio: social || "" },
+      personal: { firstName: nameParts[0] || "", lastName: nameParts.slice(1).join(" "), email, countryCode: cc, phone: digits, city, state, country, linkedin, github, portfolio: social || "" },
       education, work, skillGroups, projects, achievements
     };
   }

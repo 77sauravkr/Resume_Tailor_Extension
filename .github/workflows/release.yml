@@ -1,0 +1,32 @@
+name: Release
+# Push a tag like v2.2.0 and this builds the ZIP and publishes the GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tests
+        run: node tests/run.js
+      - name: Tag must match manifest version
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          M=$(node -p "require('./manifest.json').version")
+          [ "$V" = "$M" ] || { echo "Tag $V does not match manifest version $M"; exit 1; }
+      - name: Build ZIP (extension files only)
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          zip -r "resume-tailor-extension-$V.zip" manifest.json README.md *.js *.html *.css icons fonts lib LICENSE PRIVACY.md \
+            -x "tests/*" "docs/*" ".github/*"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: resume-tailor-extension-*.zip
+          generate_release_notes: true

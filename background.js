@@ -1,6 +1,6 @@
 // background.js - AI-backed actions (tailor, cover letter, answers) and opening pages
 
-importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js");
+importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js");
 
 function enableSidePanelOnClick() {
   if (chrome.sidePanel?.setPanelBehavior) {
@@ -87,6 +87,11 @@ const handlers = {
         matchScore: after, usedAI: ai.hasKey, timestamp: Date.now()
       }
     });
+    // Track the job and keep this version so it can be reopened later (stored only in this browser).
+    const st = await chrome.storage.local.get(["applications", "resumeHistory"]);
+    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data });
+    await chrome.storage.local.set({ applications: rec.applications, resumeHistory: rec.resumeHistory });
+    await chrome.storage.local.set({ latestTailoredResume: { ...(await chrome.storage.local.get("latestTailoredResume")).latestTailoredResume, historyId: rec.historyId } });
     return { success: true, before, after, hit, total, skipped, added: data.addedKeywords, usedAI: ai.hasKey && !data.aiNote, aiNote: data.aiNote || "" };
   },
 
@@ -162,6 +167,20 @@ const handlers = {
     const { ai } = await load();
     if (!ai.hasKey) return { success: false, error: "No API key saved." };
     try { return { success: await ai.ping() }; } catch (e) { return { success: false, error: e.message }; }
+  },
+
+  async OPEN_TRACKER() {
+    await chrome.tabs.create({ url: chrome.runtime.getURL("tracker.html") });
+    return { success: true };
+  },
+
+  // Reopen a saved version: it becomes the current tailored resume, then the viewer opens on it.
+  async OPEN_HISTORY(m) {
+    const { resumeHistory = [] } = await chrome.storage.local.get("resumeHistory");
+    const h = resumeHistory.find(x => x.id === m.id);
+    if (!h) return { success: false, error: "That version was deleted." };
+    await chrome.storage.local.set({ latestTailoredResume: { data: h.data, targetRole: h.role, targetCompany: h.company, matchScore: h.score, timestamp: h.at, historyId: h.id } });
+    return handlers.OPEN_RESUME_VIEWER({ mode: "tailored", company: h.company, role: h.role });
   },
 
   async OPEN_RESUME_VIEWER(m) {

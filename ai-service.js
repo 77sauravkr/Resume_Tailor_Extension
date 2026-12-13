@@ -423,6 +423,15 @@ ${JSON.stringify({
     return this._clampText(`${first ? first + ". " : ""}${tail}.`, 300);
   }
 
+  // Near-duplicate guard: "Test Automation" adds nothing when "Integration Testing" is already listed.
+  // Testing words are treated as one family; a term is covered when all its words appear in one existing item.
+  _covered(term, lines) {
+    const toks = x => new Set(String(x).toLowerCase().split(/[^a-z0-9+#.]+/).filter(w => w && !/^(and|of|the|for|with)$/.test(w)).map(w => /^(tests?|testing|qa)$/.test(w) ? "test" : /^automation$/.test(w) ? "test" : w));
+    const t = toks(term);
+    if (!t.size) return false;
+    return lines.some(l => String(l.items || "").split(/[,;]/).some(item => { const i = toks(item); return i.size && [...t].every(w => i.has(w)); }));
+  }
+
   // Put the chosen gap keywords into the best-fitting skills line.
   _addKeywords(out, analysis) {
     const add = analysis.add || [];
@@ -442,7 +451,7 @@ ${JSON.stringify({
     const LIMIT = 128;
     const room = l => LIMIT - (String(l.category).length + 2) - String(l.items || "").length - 2;
     for (const term of add) {
-      if (out.skills.some(l => this.hasTerm(l.items || "", term))) continue;
+      if (out.skills.some(l => this.hasTerm(l.items || "", term)) || this._covered(term, out.skills)) continue;
       const rule = kinds.find(([re]) => re.test(term));
       let idx = rule ? out.skills.findIndex(s => rule[1].test(s.category)) : -1;
       if (idx < 0 && !rule) idx = out.skills.findIndex(s => /tool|other|misc|general|skill/i.test(s.category));

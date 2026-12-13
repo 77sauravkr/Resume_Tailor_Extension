@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Applications · Auto Job Resume Tailor</title>
+  <link rel="stylesheet" href="tracker.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo"></span>Applications</div>
+    <div class="muted">Saved only in this browser</div>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-apps" aria-selected="true">Applications <span id="n-apps"></span></button>
+    <button role="tab" id="tab-hist" aria-selected="false">Resume history <span id="n-hist"></span></button>
+  </nav>
+  <div id="summary" class="summary"></div>
+
+  <section id="view-apps">
+    <form id="add-form" class="add">
+      <input id="add-company" placeholder="Company" aria-label="Company" required>
+      <input id="add-role" placeholder="Job title" aria-label="Job title" required>
+      <input id="add-url" placeholder="Job link (optional)" aria-label="Job link">
+      <button class="solid" type="submit">Add</button>
+    </form>
+    <div id="apps"></div>
+    <p id="apps-empty" class="empty" hidden>Nothing here yet. Tailor a resume for a job and it shows up automatically.</p>
+  </section>
+
+  <section id="view-hist" hidden>
+    <div id="hist"></div>
+    <p id="hist-empty" class="empty" hidden>No saved resumes yet. Every tailored resume is kept here (latest 30).</p>
+  </section>
+
+  <script src="tracker-store.js"></script>
+  <script src="tracker.js"></script>
+</body>
+</html>
