@@ -9,11 +9,13 @@
 <body>
   <header>
     <div class="brand"><span class="logo"></span>Applications</div>
-    <div class="muted">Saved only in this browser</div>
+    <div class="head-right"><span class="muted">Saved only in this browser</span><button class="ghost" id="btn-csv" title="Download your applications as a spreadsheet file">Export CSV</button></div>
   </header>
   <nav class="tabs" role="tablist">
     <button role="tab" id="tab-apps" aria-selected="true">Applications <span id="n-apps"></span></button>
     <button role="tab" id="tab-hist" aria-selected="false">Resume history <span id="n-hist"></span></button>
+    <button role="tab" id="tab-stats" aria-selected="false">Stats</button>
+    <button role="tab" id="tab-bases" aria-selected="false">Base resumes <span id="n-bases"></span></button>
   </nav>
   <div id="summary" class="summary"></div>
 
@@ -33,6 +35,19 @@
     <p id="hist-empty" class="empty" hidden>No saved resumes yet. Every tailored resume is kept here (latest 30).</p>
   </section>
 
+  <section id="view-stats" hidden>
+    <div id="stats"></div>
+  </section>
+
+  <section id="view-bases" hidden>
+    <p class="muted intro">A base resume is a named copy you can tailor from, for example one for Backend jobs and one for Full-stack jobs. Pick it in the side panel under "Tailor from".</p>
+    <div class="add one"><button class="solid" id="btn-base-main">Save my main resume as a base</button></div>
+    <div id="bases"></div>
+    <p id="bases-empty" class="empty" hidden>No base resumes yet. Save your main resume, or use "Use as base" on any saved resume in History.</p>
+  </section>
+
+  <script src="profile-defaults.js"></script>
+  <script src="autofill-data.js"></script>
   <script src="tracker-store.js"></script>
   <script src="tracker.js"></script>
 </body>

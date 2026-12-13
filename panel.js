@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 let job = { role: "", company: "", text: "", url: "" };
+let apps = [], bases = [], baseId = "";
 let manualJob = null;           // user-edited job overrides detection for the current tab
 let currentTab = null;
 let lastLoadedUrl = "";
@@ -48,10 +49,66 @@ async function sendToTab(tabId, msg, frameId = undefined) {
   return rawSend(tabId, msg, opts);
 }
 
+// ---------- Tracker bits: due follow-ups, duplicate warning, Mark as applied, Save job, base resume ----------
+const shortDate = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+function setTracker(list) {
+  apps = list;
+  const due = AegisTracker.dueCount(list);
+  const el = $("tracker-count");
+  el.classList.toggle("due", due > 0);
+  el.textContent = due ? `${due} follow-up${due > 1 ? "s" : ""} due` : list.length ? `${list.length} saved` : "";
+  refreshJobStatus();
+}
+
+// Tells the user if this job is already in the tracker, and keeps the two buttons honest.
+function refreshJobStatus() {
+  const note = $("dup-note"), applied = $("btn-applied"), save = $("btn-save-job");
+  const found = AegisTracker.findByJob(apps, { company: job.company, role: job.role, url: job.url });
+  note.hidden = !found; note.classList.remove("done");
+  applied.disabled = false; save.disabled = false;
+  applied.textContent = "Mark as applied"; save.textContent = "Save job";
+  if (!found) return;
+  if (found.status === "Saved") {
+    note.textContent = `Already in your tracker (saved ${shortDate(found.createdAt)}). You have not applied yet.`;
+    save.disabled = true; save.textContent = "Saved";
+  } else {
+    note.textContent = found.status === "Applied"
+      ? `You already applied to this job on ${shortDate(found.appliedAt || found.updatedAt)}.`
+      : `This job is in your tracker: ${found.status}.`;
+    applied.disabled = true; applied.textContent = found.status === "Applied" ? `Applied ${shortDate(found.appliedAt || found.updatedAt)}` : found.status;
+    save.disabled = true; save.textContent = "In tracker";
+  }
+}
+
+async function applyToThisJob(status) {
+  readJobInputs();
+  const res = await chrome.runtime.sendMessage({ action: "APPLY_JOB", status, job: { company: job.company, role: job.role, url: job.url } });
+  if (!res?.success) { say(res?.error || "Could not update the tracker.", "err"); return; }
+  say(status === "Applied" ? "Marked as applied. A follow-up is set for next week." : res.existed ? "Already in your tracker." : "Saved to your tracker.", "ok");
+}
+$("btn-applied").onclick = () => applyToThisJob("Applied");
+$("btn-save-job").onclick = () => applyToThisJob("Saved");
+
+function renderBases() {
+  $("base-wrap").hidden = !bases.length;
+  const sel = $("base-select");
+  sel.replaceChildren(new Option("Main profile", ""), ...bases.map(b => new Option(b.name, b.id)));
+  sel.value = baseId;
+}
+$("base-select").onchange = async () => {
+  baseId = $("base-select").value;
+  await chrome.storage.local.set({ selectedBaseId: baseId });
+  renderMatch();
+};
+
 // ---------- Profile / rows ----------
 async function loadProfile() {
-  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications"]);
-  $("tracker-count").textContent = (s.applications || []).length ? `${s.applications.length} saved` : "";
+  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications", "baseResumes", "selectedBaseId"]);
+  setTracker(s.applications || []);
+  bases = s.baseResumes || [];
+  baseId = bases.some(b => b.id === s.selectedBaseId) ? s.selectedBaseId : "";
+  renderBases();
   const cfg = s.aiConfig || {};
   $("key-hint").hidden = !!((cfg.geminiKeys || []).some(Boolean) || (cfg.groqKeys || []).some(Boolean) || (cfg.openrouterKeys || []).some(Boolean) || cfg.groqKey);
   profile = AegisAutofillData.normalize(s.autofillProfile);
@@ -112,6 +169,7 @@ function renderJob() {
   try { host = new URL(job.url).hostname.replace(/^www\./, ""); } catch (e) {}
   $("job-host").textContent = host || "No page";
   $("jd-box").open = job.text.length < 60;   // nothing detected: show the box so it can be pasted
+  refreshJobStatus();
   renderMatch();
 }
 
@@ -122,7 +180,7 @@ function readJobInputs() {
 
 let matchTimer;
 for (const id of ["in-role", "in-company", "in-jd"]) {
-  $(id).addEventListener("input", () => { readJobInputs(); clearTimeout(matchTimer); matchTimer = setTimeout(renderMatch, 3000); });
+  $(id).addEventListener("input", () => { readJobInputs(); refreshJobStatus(); clearTimeout(matchTimer); matchTimer = setTimeout(renderMatch, 3000); });
 }
 $("btn-rescan").onclick = () => { manualJob = null; loadJob(true); };
 
@@ -159,7 +217,7 @@ async function runScan(useAi = false) {
   $("kw-empty").innerHTML = 'Reading the job against your resume…<div class="progress"></div>';
   $("btn-tailor").disabled = true; $("score-src").textContent = ""; $("fix-note").textContent = "";
   setScores("…");
-  const res = await chrome.runtime.sendMessage({ action: "SCAN_JOB", jobText: job.text, useAi }).catch(e => ({ success: false, error: e.message }));
+  const res = await chrome.runtime.sendMessage({ action: "SCAN_JOB", jobText: job.text, useAi, baseId }).catch(e => ({ success: false, error: e.message }));
   if (seq !== scanSeq) return;   // a newer scan started
   if (!res?.success || !(res.matched.length + res.gaps.length)) {
     scan = null; setScores("--");
@@ -345,7 +403,7 @@ $("btn-tailor").onclick = async () => {
   const btn = $("btn-tailor");
   btn.disabled = true; btn.textContent = "Tailoring…";
   const res = await chrome.runtime.sendMessage({
-    action: "TAILOR_RESUME", jobText: job.text, targetRole: job.role, targetCompany: job.company, url: job.url, addKeywords: selectedGaps(), requirements: scan?.requirements || []
+    action: "TAILOR_RESUME", jobText: job.text, targetRole: job.role, targetCompany: job.company, url: job.url, addKeywords: selectedGaps(), baseId, requirements: scan?.requirements || []
   });
   btn.disabled = false; btn.textContent = "Tailor Resume";
   if (!res?.success) {
@@ -374,7 +432,7 @@ $("btn-cover").onclick = async () => {
   if (!job.text || job.text.length < 80) { say("Paste the job description first.", "err"); return; }
   const btn = $("btn-cover");
   btn.disabled = true; btn.textContent = "Writing…";
-  const res = await chrome.runtime.sendMessage({ action: "COVER_LETTER", jobText: job.text, role: job.role, company: job.company });
+  const res = await chrome.runtime.sendMessage({ action: "COVER_LETTER", jobText: job.text, role: job.role, company: job.company, baseId });
   btn.disabled = false; btn.textContent = "Generate Cover Letter";
   if (!res?.success) { say(res?.error || "Could not generate.", "err"); return; }
   await loadProfile();
@@ -416,7 +474,8 @@ chrome.tabs.onUpdated.addListener((id, info) => {
 const resumeSig = p => JSON.stringify(AegisAutofillData.toResumeProfile(p));
 chrome.storage.onChanged.addListener(async (c, area) => {
   if (area !== "local") return;
-  if (c.applications) $("tracker-count").textContent = (c.applications.newValue || []).length ? `${c.applications.newValue.length} saved` : "";
+  if (c.applications) setTracker(c.applications.newValue || []);
+  if (c.baseResumes || c.selectedBaseId) { const before = baseId; await loadProfile(); if (before !== baseId) renderMatch(); }
   if (!c.autofillProfile && !c.aiConfig) return;
   const prevSig = resumeSig(profile);
   await loadProfile();

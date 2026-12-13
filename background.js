@@ -23,11 +23,14 @@ chrome.runtime.onInstalled.addListener(async details => {
   }
 });
 
-async function load() {
-  const s = await chrome.storage.local.get(["autofillProfile", "aiConfig"]);
+// baseId picks one of the user's saved base resumes; empty (or a deleted one) means the main profile.
+async function load(baseId = "") {
+  const s = await chrome.storage.local.get(["autofillProfile", "aiConfig", "baseResumes"]);
   const profile = AegisAutofillData.normalize(s.autofillProfile);
   const aiConfig = { ...DEFAULT_AI_CONFIG, ...(s.aiConfig || {}) };
-  return { profile, resume: AegisAutofillData.toResumeProfile(profile), ai: new AIService(aiConfig), aiConfig };
+  const base = baseId ? (s.baseResumes || []).find(b => b.id === baseId) : null;
+  const resume = base ? JSON.parse(JSON.stringify(base.data)) : AegisAutofillData.toResumeProfile(profile);
+  return { profile, resume, ai: new AIService(aiConfig), aiConfig, baseId: base ? base.id : "" };
 }
 
 // Questions about this company or role get a separate answer per job; factual ones are reused everywhere.
@@ -49,7 +52,7 @@ const handlers = {
   },
 
   async SCAN_JOB(m) {
-    const { resume, ai } = await load();
+    const { resume, ai } = await load(m.baseId);
     const text = String(m.jobText || "");
     const key = "scan:" + [...(text + "|" + ai._profileText(resume) + "|" + ai.hasKey)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7);
     const store = await chrome.storage.local.get("scanCache");
@@ -65,7 +68,7 @@ const handlers = {
   },
 
   async TAILOR_RESUME(m) {
-    const { resume, ai } = await load();
+    const { resume, ai, baseId } = await load(m.baseId);
     if (!resume.experience.length && !resume.projects.length && !resume.education.length) {
       return { success: false, error: "Your resume details are empty. Opening setup so you can re-read your resume." };
     }
@@ -81,22 +84,21 @@ const handlers = {
       before = Math.round(100 * m.requirements.filter(r => r.status === "matched").length / m.requirements.length);
     }
     data.atsBefore = before; data.atsAfter = after; data.atsMatched = hit; data.atsTotal = total; data.atsSkipped = skipped;   // the viewer header shows these
+    // Track the job and keep this version so it can be reopened later (stored only in this browser).
+    const st = await chrome.storage.local.get(["applications", "resumeHistory"]);
+    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data, baseId });
     await chrome.storage.local.set({
       latestTailoredResume: {
         data, targetRole: m.targetRole, targetCompany: m.targetCompany,
-        matchScore: after, usedAI: ai.hasKey, timestamp: Date.now()
-      }
+        matchScore: after, usedAI: ai.hasKey, timestamp: Date.now(), historyId: rec.historyId, baseId
+      },
+      applications: rec.applications, resumeHistory: rec.resumeHistory
     });
-    // Track the job and keep this version so it can be reopened later (stored only in this browser).
-    const st = await chrome.storage.local.get(["applications", "resumeHistory"]);
-    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data });
-    await chrome.storage.local.set({ applications: rec.applications, resumeHistory: rec.resumeHistory });
-    await chrome.storage.local.set({ latestTailoredResume: { ...(await chrome.storage.local.get("latestTailoredResume")).latestTailoredResume, historyId: rec.historyId } });
     return { success: true, before, after, hit, total, skipped, added: data.addedKeywords, usedAI: ai.hasKey && !data.aiNote, aiNote: data.aiNote || "" };
   },
 
   async COVER_LETTER(m) {
-    const { resume, ai, profile } = await load();
+    const { resume, ai, profile } = await load(m.baseId);
     if (!ai.hasKey) return { success: false, error: "Add a Gemini or Groq API key in Settings to generate a cover letter." };
     try {
       const text = await ai.generateCoverLetter(m.jobText, resume, m.role, m.company);
@@ -169,6 +171,15 @@ const handlers = {
     try { return { success: await ai.ping() }; } catch (e) { return { success: false, error: e.message }; }
   },
 
+  // "Mark as applied" and "Save job" in the side panel. It only changes the tracker; it never touches the page.
+  async APPLY_JOB(m) {
+    const st = await chrome.storage.local.get("applications");
+    const r = AegisTracker.applyToJob(st, m.job || {}, m.status === "Applied" ? "Applied" : "Saved");
+    if (r.error) return { success: false, error: r.error };
+    await chrome.storage.local.set({ applications: r.applications });
+    return { success: true, existed: r.existed, app: r.app };
+  },
+
   async OPEN_TRACKER() {
     await chrome.tabs.create({ url: chrome.runtime.getURL("tracker.html") });
     return { success: true };
@@ -179,7 +190,7 @@ const handlers = {
     const { resumeHistory = [] } = await chrome.storage.local.get("resumeHistory");
     const h = resumeHistory.find(x => x.id === m.id);
     if (!h) return { success: false, error: "That version was deleted." };
-    await chrome.storage.local.set({ latestTailoredResume: { data: h.data, targetRole: h.role, targetCompany: h.company, matchScore: h.score, timestamp: h.at, historyId: h.id } });
+    await chrome.storage.local.set({ latestTailoredResume: { data: h.data, targetRole: h.role, targetCompany: h.company, matchScore: h.score, timestamp: h.at, historyId: h.id, baseId: h.baseId || "" } });
     return handlers.OPEN_RESUME_VIEWER({ mode: "tailored", company: h.company, role: h.role });
   },
 

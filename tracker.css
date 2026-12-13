@@ -32,3 +32,23 @@ select.s-Applied { background: #e8f0fe; } select.s-Interview { background: #fff4
 .score { font-size: 12px; font-weight: 600; color: var(--accent); }
 .empty { text-align: center; color: var(--muted); padding: 32px 0; }
 @media (max-width: 640px) { .add { grid-template-columns: 1fr; } .card { grid-template-columns: 1fr; } .card .acts { justify-content: flex-start; } }
+
+.head-right { display: flex; align-items: center; gap: 16px; }
+.pill.due { background: #fde8e6; border-color: #f4b9b3; color: var(--err); font-weight: 600; }
+.badge { font-size: 11px; font-weight: 700; color: #fff; background: var(--err); border-radius: 999px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
+.fu { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.fu input { padding: 4px 8px; margin: 0; min-height: 32px; }
+.intro { margin-bottom: 16px; font-size: 13px; }
+.add.one { grid-template-columns: auto; justify-content: start; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; }
+.stat b { display: block; font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat.bad b { color: var(--err); }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; }
+.chart h3 { font-size: 13px; margin-bottom: 16px; }
+.bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; align-items: end; height: 160px; }
+.bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; font-size: 12px; }
+.bar i { display: block; width: 100%; max-width: 48px; background: var(--accent); border-radius: 6px 6px 0 0; min-height: 2px; }
+.bar.zero i { background: var(--line); }
+.bar small { color: var(--muted); font-size: 11px; white-space: nowrap; }

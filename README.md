@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-220)
+- [What's new](#whats-new-in-230)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -46,8 +46,21 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Cover letter | Writes a short cover letter from your profile and the job | Yes |
 | Screening answers | Suggests answers to application questions | Yes |
 | Export | PDF, `.tex` (Overleaf), and "Use for Autofill" | No |
-| Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes and its resume | No |
+| Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes, a follow-up date and its resume. Export to CSV | No |
+| Mark as applied, Save job | One-click tracker updates from the side panel, with a warning if you already applied | No |
+| Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
+| Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.3.0
+
+- **Follow-up dates:** when a job becomes "Applied", a follow-up is set one week later (you can change it). Overdue ones get a red "Follow up" badge, and the side panel says "2 follow-ups due".
+- **Export CSV:** download your whole tracker for Excel or Google Sheets.
+- **Warning before you apply twice:** open a job you already tracked and the side panel shows when you applied.
+- **Mark as applied and Save job:** two buttons in the side panel update your tracker. They never press Submit on the page.
+- **Weekly stats:** applications per week, how many reached an interview, offers and follow-ups due.
+- **Base resumes:** keep named copies of your resume (for example Backend and Full-stack) and pick one under "Tailor from" in the side panel. Create them from the Applications page.
+- 41 automatic tests now run on every push.
 
 ## What's new in 2.2.0
 
@@ -227,7 +240,7 @@ flowchart TB
 | `autofill-engine.js` | Detects and fills form fields |
 | `autofill-data.js` | Profile structure and the trusted job-system list (`ATS_HOSTS`) |
 | `panel.html` / `panel.js` | Side panel |
-| `tracker.html` / `tracker.js` / `tracker-store.js` | Application tracker and resume history |
+| `tracker.html` / `tracker.js` / `tracker-store.js` | Application tracker, follow-ups, stats, CSV, base resumes and resume history |
 | `editor.html` / `editor.js` | Profile and settings editor |
 | `resume-import.js` | PDF, DOCX and text parsing |
 | `resume-viewer.html` / `resume-viewer.js` | View, edit, compare and export the resume |

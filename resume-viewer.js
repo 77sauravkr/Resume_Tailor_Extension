@@ -357,9 +357,11 @@ function render() {
 
 async function init() {
   const params = new URLSearchParams(location.search);
-  const s = await chrome.storage.local.get(["latestTailoredResume", "masterGenericResume", "candidateProfile"]);
-  baseResume = s.masterGenericResume || s.candidateProfile || null;
+  const s = await chrome.storage.local.get(["latestTailoredResume", "masterGenericResume", "candidateProfile", "baseResumes"]);
   tailoredRecord = s.latestTailoredResume || null;
+  // Compare Changes should compare with the base resume this one was made from.
+  const usedBase = tailoredRecord?.baseId && (s.baseResumes || []).find(b => b.id === tailoredRecord.baseId);
+  baseResume = usedBase ? usedBase.data : (s.masterGenericResume || s.candidateProfile || null);
   useTailored = params.get("mode") !== "master" && !!tailoredRecord?.data;
   resume = JSON.parse(JSON.stringify(useTailored ? tailoredRecord.data : baseResume));
 

@@ -82,6 +82,14 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .result { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .result b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 4px; }
 
+/* tracker bits */
+.dup { margin: 0 0 8px; padding: 8px; border-radius: var(--r); background: #fff4d6; color: #5c4400; font-size: 12px; }
+.dup.done { background: var(--accent-soft); color: var(--accent); }
+.pair { display: flex; gap: 8px; justify-content: center; margin: -8px 0 16px; }
+.pair .ghost.small { margin: 0; flex: 1; }
+.muted.due { color: var(--err); font-weight: 600; }
+select { font: inherit; font-size: 13px; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); }
+
 /* rows + completion */
 .row { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px; margin-bottom: 8px; }
 .row > span:nth-child(2) { flex: 1; font-weight: 500; }
