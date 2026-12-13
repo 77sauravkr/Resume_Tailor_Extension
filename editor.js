@@ -409,6 +409,8 @@ function setStatus(msg, bad) {
   setStatus.t = setTimeout(() => { el.textContent = ""; }, 2500);
 }
 
+let saving = false;
+
 async function persist() {
   for (const key of ["resume", "coverLetter"]) {
     if (state.documents[key]?.dataUrl) {
@@ -416,8 +418,21 @@ async function persist() {
     }
   }
   const resume = D.toResumeProfile(state);
-  await chrome.storage.local.set({ autofillProfile: state, candidateProfile: resume, masterGenericResume: resume });
+  saving = true;
+  try {
+    await chrome.storage.local.set({ autofillProfile: state, candidateProfile: resume, masterGenericResume: resume });
+  } finally {
+    saving = false;
+  }
 }
+
+chrome.storage?.onChanged?.addListener((changes, area) => {
+  if (saving || area !== "local" || !changes.autofillProfile?.newValue) return;
+  const ext = D.normalize(changes.autofillProfile.newValue);
+  state.coverLetterText = ext.coverLetterText;
+  state.documents = ext.documents;
+  if (!setup && active === "documents") render();
+});
 
 async function init() {
   const store = await chrome.storage.local.get("autofillProfile");

@@ -8,7 +8,20 @@ function escapeHtml(str) {
 
 function escapeAttr(str) {
   if (!str) return "";
-  return String(str).replace(/"/g, "&quot;");
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function safeHref(url) {
+  const u = String(url || "").trim();
+  if (!u) return "";
+  if (/^(https?:|mailto:)/i.test(u)) return u;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(?:[\/?#:]|$)/i.test(u)) return `https://${u}`;
+  return "";
 }
 
 // Convert markdown **bold** to <strong>bold</strong> safely
@@ -122,7 +135,10 @@ const RESUME_CSS = `
 `;
 
 function _linksHtml(links) {
-  return (links || []).map(l => `<a href="${escapeAttr(l.url)}" target="_blank">${escapeHtml(l.label)}</a>`).join(" | ");
+  return (links || []).map(l => {
+    const url = safeHref(l.url);
+    return url ? `<a href="${escapeAttr(url)}" target="_blank">${escapeHtml(l.label)}</a>` : `<span>${escapeHtml(l.label)}</span>`;
+  }).join(" | ");
 }
 
 // 1. Build the resume as a full HTML document (one fixed Letter page)
@@ -130,7 +146,10 @@ function buildOverleafResumeHTML(data, opts = {}) {
   const contact = [];
   if (data.contact?.phone) contact.push(`<span>${escapeHtml(data.contact.phone)}</span>`);
   if (data.contact?.email) contact.push(`<a href="mailto:${escapeAttr(data.contact.email)}">${escapeHtml(data.contact.email)}</a>`);
-  (data.contact?.links || []).forEach(l => contact.push(`<a href="${escapeAttr(l.url)}" target="_blank">${escapeHtml(l.label)}</a>`));
+  (data.contact?.links || []).forEach(l => {
+    const url = safeHref(l.url);
+    contact.push(url ? `<a href="${escapeAttr(url)}" target="_blank">${escapeHtml(l.label)}</a>` : `<span>${escapeHtml(l.label)}</span>`);
+  });
 
   const bullets = (arr, max) => (arr || []).map((b, bi) => ({ b, bi }))
     .filter(({ b }) => b && String(b).trim().length > 3).slice(0, max)
@@ -165,7 +184,8 @@ function buildOverleafResumeHTML(data, opts = {}) {
 
   const achHtml = (data.achievements || []).slice(0, 3).map((a, idx) => {
     if (a && typeof a === "object" && a.text) {
-      const link = a.link?.url ? ` &mdash; <a href="${escapeAttr(a.link.url)}" target="_blank">${escapeHtml(a.link.label || "Details")}</a>` : "";
+      const url = safeHref(a.link?.url);
+      const link = url ? ` &mdash; <a href="${escapeAttr(url)}" target="_blank">${escapeHtml(a.link.label || "Details")}</a>` : "";
       return `<li data-idx="${idx}"><span data-field="ach-text">${formatHtmlText(a.text)}</span>${link}</li>`;
     }
     return `<li data-idx="${idx}"><span data-field="ach-text">${formatHtmlText(String(a))}</span></li>`;
@@ -214,7 +234,8 @@ function fitResumePage(page) {
 
   const isOverflowing = () => (content.offsetHeight > avail || page.scrollHeight > page.clientHeight);
 
-  // Reset spacing variables
+  // Reset spacing variables and restore any previously auto-trimmed items before measuring
+  page.querySelectorAll("[data-fit-trimmed]").forEach(el => { el.style.display = ""; delete el.dataset.fitTrimmed; });
   page.style.setProperty("--extra", "0px");
   page.style.setProperty("--entry-gap", "0px");
   page.style.setProperty("--skill-gap", "0px");
@@ -227,42 +248,37 @@ function fitResumePage(page) {
     page.style.setProperty("--fs", fs.toFixed(2));
   }
 
-  // Phase B: Trim content if still overflowing at 0.82
+  // Phase B: Hide lower-priority bullets/achievements (without removing from DOM so edits keep full data)
   if (isOverflowing()) {
+    const trim = el => { if (!el) return; el.dataset.fitTrimmed = "1"; el.style.display = "none"; };
     const projectEntries = page.querySelectorAll('.entry[data-entry-type="project"]');
     const expEntries = page.querySelectorAll('.entry[data-entry-type="experience"]');
-    const achItems = page.querySelectorAll('.achievements-list li');
 
     // 1. Last bullet of last project
     if (isOverflowing() && projectEntries.length > 0) {
       const lastProj = projectEntries[projectEntries.length - 1];
-      const bullets = lastProj.querySelectorAll('.entry-bullets li');
-      if (bullets.length > 1) {
-        bullets[bullets.length - 1].remove();
-      }
+      const bullets = lastProj.querySelectorAll('.entry-bullets li:not([data-fit-trimmed])');
+      if (bullets.length > 1) trim(bullets[bullets.length - 1]);
     }
 
     // 2. Last bullet of first project
     if (isOverflowing() && projectEntries.length > 0) {
       const firstProj = projectEntries[0];
-      const bullets = firstProj.querySelectorAll('.entry-bullets li');
-      if (bullets.length > 1) {
-        bullets[bullets.length - 1].remove();
-      }
+      const bullets = firstProj.querySelectorAll('.entry-bullets li:not([data-fit-trimmed])');
+      if (bullets.length > 1) trim(bullets[bullets.length - 1]);
     }
 
-    // 3. Second achievement
-    if (isOverflowing() && achItems.length > 1) {
-      achItems[achItems.length - 1].remove();
+    // 3. Last achievement
+    if (isOverflowing()) {
+      const achItems = page.querySelectorAll('.achievements-list li:not([data-fit-trimmed])');
+      if (achItems.length > 1) trim(achItems[achItems.length - 1]);
     }
 
     // 4. Last bullet of the oldest job
     if (isOverflowing() && expEntries.length > 1) {
       const oldestJob = expEntries[expEntries.length - 1];
-      const bullets = oldestJob.querySelectorAll('.entry-bullets li');
-      if (bullets.length > 1) {
-        bullets[bullets.length - 1].remove();
-      }
+      const bullets = oldestJob.querySelectorAll('.entry-bullets li:not([data-fit-trimmed])');
+      if (bullets.length > 1) trim(bullets[bullets.length - 1]);
     }
 
     // Re-run Phase A from 0.82 down to 0.70
@@ -379,8 +395,11 @@ const LATEX_PREAMBLE = String.raw`\documentclass[letterpaper,11pt]{article}
 `;
 
 function buildOverleafLatexCode(data) {
-  const safeHrefUrl = u => String(u || "").replace(/([%#])/g, "\\$1");
-  const href = (url, label) => `\\href{${safeHrefUrl(url)}}{\\textcolor{blue}{${escapeLatex(label)}}}`;
+  const safeHrefUrl = u => String(u || "").replace(/\\/g, "").replace(/([%#{}])/g, "\\$1");
+  const href = (url, label) => {
+    const cleanUrl = safeHref(url);
+    return cleanUrl ? `\\href{${safeHrefUrl(cleanUrl)}}{\\textcolor{blue}{${escapeLatex(label)}}}` : escapeLatex(label);
+  };
   const header = [];
   if (data.contact?.phone) header.push(`\\small ${escapeLatex(data.contact.phone)}`);
   if (data.contact?.email) header.push(`\\href{mailto:${safeHrefUrl(data.contact.email)}}{\\textcolor{blue}{${escapeLatex(data.contact.email)}}}`);
@@ -414,7 +433,8 @@ function buildOverleafLatexCode(data) {
 
   const ach = (data.achievements || []).slice(0, 3).map(a => {
     if (a && typeof a === "object" && a.text) {
-      const link = a.link?.url ? ` ---\n  ${href(a.link.url, a.link.label || "Details")}` : "";
+      const url = safeHref(a.link?.url);
+      const link = url ? ` ---\n  ${href(url, a.link.label || "Details")}` : "";
       return `  \\item ${formatLatexText(a.text)}${link}`;
     }
     return `  \\item ${formatLatexText(String(a))}`;

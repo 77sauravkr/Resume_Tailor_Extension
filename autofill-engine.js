@@ -42,7 +42,7 @@
     R("currentCtc", /current[\s_-]*(ctc|salary|compensation)|present[\s_-]*salary/),
     R("salary", /expected|desired|salary|\bctc\b|compensation/),
     R("notice", /notice/),
-    R("yearsExp", /years?[\s_-]*of[\s_-]*(\w+[\s_-]*)?experience|total[\s_-]*experience|experience[\s_-]*in[\s_-]*years|\byoe\b/),
+    R("yearsExp", /years?[\s_-]*of[\s_-]*([a-z0-9+#.-]+[\s_-]*)?experience|total[\s_-]*experience|experience[\s_-]*in[\s_-]*years|\byoe\b/),
     R("skills", /\bskills?\b|technical[\s_-]*skills?|key[\s_-]*skills?|core[\s_-]*competenc|technologies|tech[\s_-]*stack/, /soft[\s_-]*skills?|language[\s_-]*skill/),
     R("authorized", /authori[sz]ed|legally|right[\s_-]*to[\s_-]*work|eligible[\s_-]*to[\s_-]*work/, /(require|need).*sponsor/),
     R("sponsorship", /sponsor|\bvisa\b/),
@@ -149,13 +149,13 @@
     return el.placeholder || el.name || "";
   }
 
-  function groupQuestion(radio) {
+  function groupQuestion(radio, raw = false) {
     let node = parentOrHost(radio);
     for (let i = 0; i < 4 && node; i++, node = parentOrHost(node)) {
       const cand = Array.from(node.querySelectorAll("label, legend, p, h3, h4, [class*='label' i], [class*='question' i]"))
         .find(c => !c.querySelector("input") && !c.contains(radio) && clean(textOf(c)).length > 3 &&
           (c.compareDocumentPosition(radio) & Node.DOCUMENT_POSITION_FOLLOWING));
-      if (cand) return clean(textOf(cand));
+      if (cand) return raw ? textOf(cand) : clean(textOf(cand));
     }
     return "";
   }
@@ -354,14 +354,14 @@
   }
 
   // ---------- Control writers ----------
-  function setValue(el, value) {
+  function setValue(el, value, { blur = true } = {}) {
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
     if (setter) setter.call(el, value);
     else el.value = value;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
-    el.dispatchEvent(new Event("blur", { bubbles: true }));
+    if (blur) el.dispatchEvent(new Event("blur", { bubbles: true }));
   }
 
   function candidates(key, value) {
@@ -377,7 +377,9 @@
     const esc = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (v === "yes") return [/^yes\b/, /\byes\b/];
     if (v === "no") return [/^no\b/, /\bnot\b/, /\bnone\b/, /do not|don'?t/];
-    const list = [new RegExp(`^${esc}$`), new RegExp(`^${esc}\\b`), new RegExp(`\\b${esc}\\b`)];
+    const pre = /^[a-z0-9_]/i.test(v) ? "(?:^|[^a-z0-9_])" : "(?:^|\\s)";
+    const post = /[a-z0-9_]$/i.test(v) ? "(?![a-z0-9_])" : "(?=$|[\\s,;)/])";
+    const list = [new RegExp(`^${esc}$`), new RegExp(`^${esc}${post}`), new RegExp(`${pre}${esc}${post}`)];
     if (key === "phoneType") list.push(/mobile|cell/);
     if (key === "countryCode") list.push(new RegExp(esc + "(?!\\d)"), new RegExp("\\b" + v.replace(/\D/g, "") + "\\b"));
     if (key === "degree") {
@@ -454,7 +456,7 @@
     }
 
     if (!options.length && el.tagName === "INPUT" && !el.readOnly) {
-      setValue(el, String(value).split(",")[0].trim().slice(0, 18));
+      setValue(el, String(value).split(",")[0].trim().slice(0, 18), { blur: false });
       for (let i = 0; i < 5; i++) {
         await sleep(70);
         options = findOpenOptions(el);
@@ -522,15 +524,10 @@
     return true;
   }
 
-  function skillMentioned(skillsStr, term) {
-    if (!skillsStr || !term) return false;
-    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(^|[^a-z0-9_+#])${esc}(?![a-z0-9_+#])`, "i").test(skillsStr);
-  }
-
   function isSpecificYearsQuestion(sig, key) {
     if (key !== "yearsExp") return false;
-    const m = sig.match(/years?[\s_-]*of[\s_-]*([a-z0-9+#.]+)[\s_-]*experience/);
+    const m = sig.match(/years?[\s_-]*of[\s_-]*([a-z0-9+#.]+)[\s_-]*experience/) ||
+      sig.match(/years?[\s_-]*of[\s_-]*experience[\s_-]*(?:in|with)[\s_-]*([a-z0-9+#.]+)/);
     if (!m) return false;
     const word = m[1].toLowerCase();
     return !/^(total|overall|work|relevant|professional|industry|software|practical|prior|full|hands)$/.test(word);
@@ -634,9 +631,6 @@
         if (answer) {
           setValue(el, answer);
           filled = true;
-        } else if (specificYears && value && skillMentioned(baseValues.skills, d.sig.match(/years?[\s_-]*of[\s_-]*([a-z0-9+#.]+)/i)?.[1])) {
-          setValue(el, value);
-          filled = true;
         }
       } else if (el.value && el.tagName !== "SELECT" && !isPlaceholder(el.value)) {
         filled = true;
@@ -649,13 +643,15 @@
     for (const group of radioGroups.values()) {
       const first = group[0];
       const legend = first.closest("fieldset")?.querySelector("legend");
-      const question = clean(textOf(legend)) || groupQuestion(first);
+      const rawQ = clean(textOf(legend)) ? textOf(legend) : groupQuestion(first, true);
+      const question = clean(rawQ);
       const sig = `${question} ${first.name}`.toLowerCase();
       const key = match(sig, question);
       const already = group.some(r => r.checked);
       const filled = key && baseValues[key] ? fillRadio(group, key, baseValues[key]) : already;
+      const required = group.some(r => r.required || r.getAttribute("aria-required") === "true") || /\*/.test(rawQ);
       items.push({
-        label: question || first.name, required: group.some(r => r.required), filled: !!filled, el: first
+        label: question || first.name, required, filled: !!filled, el: first
       });
     }
 

@@ -184,7 +184,7 @@ async function runScan(useAi = false) {
     $("btn-ai-scan").hidden = res.aiNote === "no-key";
     $("score-src").textContent = failed ? "AI is resting (limit or key). Showing a keyword match for now." : "Keyword match only";
     if (failed) {
-      const lines = res.aiNote.split(" | ").map(l => l.replace(/Invalid API Key|API key not valid[^.]*\.?/i, m => m).slice(0, 140));
+      const lines = res.aiNote.split(" | ").map(l => l.slice(0, 140));
       $("fix-note").replaceChildren(...lines.flatMap(l => { const d = document.createElement("div"); d.textContent = l; return [d]; }));
       const b = document.createElement("button"); b.className = "linkish"; b.textContent = "Fix keys in Settings"; b.onclick = () => openEditor("settings");
       $("fix-note").append(b);
@@ -411,8 +411,12 @@ chrome.tabs.onUpdated.addListener((id, info) => {
     loadJob(true);
   }
 });
-chrome.storage.onChanged.addListener((c, area) => {
-  if (area === "local" && (c.autofillProfile || c.aiConfig)) loadProfile().then(renderMatch);
+const resumeSig = p => JSON.stringify(AegisAutofillData.toResumeProfile(p));
+chrome.storage.onChanged.addListener(async (c, area) => {
+  if (area !== "local" || (!c.autofillProfile && !c.aiConfig)) return;
+  const prevSig = resumeSig(profile);
+  await loadProfile();
+  if (c.aiConfig || resumeSig(profile) !== prevSig) renderMatch();
 });
 
 (async function init() {

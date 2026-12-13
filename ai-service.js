@@ -442,12 +442,12 @@ ${JSON.stringify({
     const LIMIT = 128;
     const room = l => LIMIT - (String(l.category).length + 2) - String(l.items || "").length - 2;
     for (const term of add) {
-      if (out.skills.some(l => termRe(term).test(l.items || ""))) continue;
+      if (out.skills.some(l => this.hasTerm(l.items || "", term))) continue;
       const rule = kinds.find(([re]) => re.test(term));
       let idx = rule ? out.skills.findIndex(s => rule[1].test(s.category)) : -1;
-      if (idx < 0) idx = out.skills.findIndex(s => /tool/i.test(s.category));
-      if (idx < 0) idx = out.skills.length - 1;
-      let target = room(out.skills[idx]) >= term.length ? idx : undefined;   // never park a keyword under an unrelated category
+      if (idx < 0 && !rule) idx = out.skills.findIndex(s => /tool|other|misc|general|skill/i.test(s.category));
+      if (idx < 0 && out.skills.length === 1 && /^(technical\s+)?skills?$/i.test(out.skills[0].category)) idx = 0;
+      let target = idx >= 0 && room(out.skills[idx]) >= term.length ? idx : undefined;   // never park a keyword under an unrelated category
       if (target === undefined) {
         let extra = out.skills.find(l => l.category === "Additional");
         if (!extra) { extra = { category: "Additional", items: "" }; out.skills.push(extra); }
@@ -522,13 +522,20 @@ ${String(text).slice(0, 14000)}`;
   // ---------- 4. Cover letter & screening answers ----------
   _years(profile) {
     const mons = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-    const at = s => { const m = String(s).match(/([A-Za-z]{3})[a-z.]*\s+(\d{4})/); return m ? new Date(+m[2], mons[m[1].toLowerCase()] ?? 0) : null; };
-    let ms = 0;
+    const at = s => { const m = String(s).match(/([A-Za-z]{3})[a-z.]*\s+(\d{4})/); return m ? new Date(+m[2], mons[m[1].toLowerCase()] ?? 0).getTime() : null; };
+    const intervals = [];
     for (const e of profile.experience || []) {
-      const [a, b] = String(e.date || "").split(/\s*--\s*/);
-      const start = at(a), end = /present|current/i.test(b || "") ? new Date() : at(b);
-      if (start && end && end > start) ms += end - start;
+      const [a, b] = String(e.date || "").split(/\s*(?:--|[–—])\s*/);
+      const start = at(a), end = /present|current/i.test(b || "") ? Date.now() : at(b);
+      if (start !== null && end !== null && end > start) intervals.push([start, end]);
     }
+    intervals.sort((x, y) => x[0] - y[0]);
+    const merged = [];
+    for (const [s, e] of intervals) {
+      if (!merged.length || s > merged[merged.length - 1][1]) merged.push([s, e]);
+      else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+    }
+    const ms = merged.reduce((sum, [s, e]) => sum + (e - s), 0);
     return Math.round(ms / (365.25 * 24 * 3600e3) * 10) / 10;
   }
 
@@ -655,6 +662,7 @@ Return only the answer text.`;
     try { this._cool = (await chrome.storage.local.get("keyCooldown")).keyCooldown || {}; } catch (e) {}
   }
   async _setCool(key, ms) {
+    this._cool = null;
     await this._loadCool();
     const now = Date.now();
     this._cool[this._keyId(key)] = now + ms;
@@ -685,8 +693,12 @@ Return only the answer text.`;
         if (r?.trim()) return r;
       } catch (e) {
         errors.push(`${NAME[a.p]} key ${a.i + 1}: ${e.message}`);
-        if (e.status === 429) await this._setCool(a.key, Math.min(Math.max((+e.retryAfter || 30) * 1000, 20000), 120000));
-        else if ([401, 403].includes(e.status) || e.fatal) await this._setCool(a.key, 10 * 60 * 1000);
+        if (e.status === 429) {
+          const coolMs = e.daily ? 15 * 60 * 1000 : Math.min(Math.max((+e.retryAfter || 30) * 1000, 20000), 120000);
+          await this._setCool(a.key, coolMs);
+        } else if ([401, 403].includes(e.status) || e.fatal) {
+          await this._setCool(a.key, 10 * 60 * 1000);
+        }
       }
     }
     // Short rate limit: wait for the first key to free up and try once more (not for autofill answers).
@@ -709,22 +721,27 @@ Return only the answer text.`;
   }
 
   // Groq free tier allows ~8k tokens per minute per model, counting the requested output size.
-  // Spread our calls so scan + tailor in the same minute do not trip it.
+  // Serialize per key and spread calls so concurrent or rapid requests do not trip TPM limits.
   async _pace(key, est) {
     const LIMIT = 6800, WINDOW = 60000;
     AIService._tpm = AIService._tpm || {};
-    const w = AIService._tpm[key] = (AIService._tpm[key] || []).filter(x => Date.now() - x.t < WINDOW);
-    if (est < LIMIT) {
+    AIService._paceQueue = AIService._paceQueue || {};
+    const prev = AIService._paceQueue[key] || Promise.resolve();
+    const runPace = async () => {
+      const w = AIService._tpm[key] = (AIService._tpm[key] || []).filter(x => Date.now() - x.t < WINDOW);
       let used = w.reduce((n, x) => n + x.n, 0);
-      while (used + est > LIMIT && w.length) {
+      while (w.length && (used + est > LIMIT || est >= LIMIT)) {
         const wait = w[0].t + WINDOW - Date.now() + 300;
         if (wait > 45000) break;
-        await new Promise(r => setTimeout(r, Math.max(wait, 200)));
+        await this._sleep(Math.max(wait, 200));
         while (w.length && Date.now() - w[0].t >= WINDOW) w.shift();
         used = w.reduce((n, x) => n + x.n, 0);
       }
-    }
-    w.push({ t: Date.now(), n: est });
+      w.push({ t: Date.now(), n: est });
+    };
+    const next = prev.then(runPace, runPace);
+    AIService._paceQueue[key] = next;
+    return next;
   }
 
   _apiError(name, status, body, retryAfter) {
@@ -863,9 +880,11 @@ Return only the answer text.`;
     let lastError = null;
     for (const model of models) {
       let allowJsonMime = opts.json !== false;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const generationConfig = { temperature: 0.3, maxOutputTokens: opts.maxTokens || 3000 };
+      let allowThinkingOff = /^gemini-2\.5-flash/i.test(model);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const generationConfig = { temperature: 0.3, maxOutputTokens: Math.max(opts.maxTokens || 3000, 1500) };
         if (allowJsonMime) generationConfig.responseMimeType = "application/json";
+        if (allowThinkingOff) generationConfig.thinkingConfig = { thinkingBudget: 0 };
         try {
           const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
@@ -875,6 +894,10 @@ Return only the answer text.`;
           });
           if (!res.ok) {
             const rawBody = await res.text();
+            if (res.status === 400 && allowThinkingOff && /thinkingConfig|thinking_budget|thinking/i.test(rawBody)) {
+              allowThinkingOff = false;
+              continue;
+            }
             if (res.status === 400 && allowJsonMime && /responseMimeType|JSON mode/i.test(rawBody)) {
               allowJsonMime = false;
               continue;
@@ -885,7 +908,8 @@ Return only the answer text.`;
             }
             throw e;
           }
-          const text = (await res.json()).candidates?.[0]?.content?.parts?.map(p => p.text).join("");
+          const parts = (await res.json()).candidates?.[0]?.content?.parts || [];
+          const text = (parts.some(p => !p.thought) ? parts.filter(p => !p.thought) : parts).map(p => p.text).join("");
           if (text && text.trim()) return text;
           break;
         } catch (e) {

@@ -147,14 +147,22 @@ const ResumeImport = (() => {
     return entries;
   }
 
-  function extractDocxParagraphText(pNode, relMap, links) {
+  function extractDocxParagraph(pNode, relMap, links) {
     let text = "";
     let isBullet = false;
+    const boxes = [];
     const walk = node => {
       if (!node || node.nodeType !== 1) return;
       const ln = node.localName;
       if (ln === "pPr") {
         if (Array.from(node.childNodes).some(c => c.localName === "numPr")) isBullet = true;
+        return;
+      }
+      if (ln === "txbxContent") { boxes.push(node); return; }
+      if (ln === "AlternateContent") {
+        const branch = Array.from(node.childNodes).find(c => c.localName === "Choice")
+          || Array.from(node.childNodes).find(c => c.localName === "Fallback");
+        if (branch) walk(branch);
         return;
       }
       if (ln === "t") { text += node.textContent || ""; return; }
@@ -168,29 +176,30 @@ const ResumeImport = (() => {
     };
     walk(pNode);
     const cleaned = text.replace(/[ \t]+/g, " ").trim();
-    if (!cleaned) return "";
-    if (isBullet && !/^[•●▪◦·*\-–]/.test(cleaned)) return `- ${cleaned}`;
-    return cleaned;
+    const line = !cleaned ? "" : (isBullet && !/^[•●▪◦·*\-–]/.test(cleaned) ? `- ${cleaned}` : cleaned);
+    return { line, boxes };
   }
 
   async function docxText(buffer) {
-    const entries = await readZipEntries(buffer, /^word\/(?:document|header\d*|footer\d*)\.xml$|^word\/_rels\/document\.xml\.rels$/i);
+    const entries = await readZipEntries(buffer, /^word\/(?:document|header\d*|footer\d*)\.xml$|^word\/_rels\/(?:document|header\d*|footer\d*)\.xml\.rels$/i);
     const docXml = entries.get("word/document.xml");
     if (!docXml) throw new Error("Could not read text from this .docx file.");
 
     const parser = new DOMParser();
-    const relMap = {};
-    const relsXml = entries.get("word/_rels/document.xml.rels");
-    if (relsXml) {
-      const rDoc = parser.parseFromString(relsXml, "application/xml");
+    const parseRels = xml => {
+      const map = {};
+      if (!xml) return map;
+      const rDoc = parser.parseFromString(xml, "application/xml");
       for (const el of rDoc.getElementsByTagName("*")) {
         if (el.localName === "Relationship") {
           const id = el.getAttribute("Id");
           const target = el.getAttribute("Target");
-          if (id && target && /^(https?:|mailto:)/i.test(target)) relMap[id] = target;
+          if (id && target && /^(https?:|mailto:)/i.test(target)) map[id] = target;
         }
       }
-    }
+      return map;
+    };
+    const docRelMap = parseRels(entries.get("word/_rels/document.xml.rels"));
 
     const lines = [], links = [];
     const orderedKeys = [
@@ -202,15 +211,28 @@ const ResumeImport = (() => {
     for (const key of orderedKeys) {
       const xml = entries.get(key);
       if (!xml) continue;
+      const partName = key.split("/").pop();
+      const relMap = partName === "document.xml"
+        ? docRelMap
+        : { ...docRelMap, ...parseRels(entries.get(`word/_rels/${partName}.rels`)) };
       const xDoc = parser.parseFromString(xml, "application/xml");
       const body = Array.from(xDoc.getElementsByTagName("*")).find(el => el.localName === "body") || xDoc.documentElement;
       if (!body) continue;
 
-      const emitNode = node => {
+      const emitNode = (node, outLines = lines) => {
         if (!node || node.nodeType !== 1) return;
+        if (node.localName === "AlternateContent") {
+          const branch = Array.from(node.childNodes).find(c => c.localName === "Choice")
+            || Array.from(node.childNodes).find(c => c.localName === "Fallback");
+          if (branch) emitNode(branch, outLines);
+          return;
+        }
         if (node.localName === "p") {
-          const line = extractDocxParagraphText(node, relMap, links);
-          if (line) lines.push(line);
+          const { line, boxes } = extractDocxParagraph(node, relMap, links);
+          if (line) outLines.push(line);
+          for (const box of boxes) {
+            for (const ch of box.childNodes) emitNode(ch, outLines);
+          }
           return;
         }
         if (node.localName === "tbl") {
@@ -219,28 +241,20 @@ const ResumeImport = (() => {
             const cells = Array.from(tr.childNodes).filter(c => c.localName === "tc");
             const cellLines = cells.map(tc => {
               const out = [];
-              const collect = n => {
-                if (n.localName === "p") {
-                  const t = extractDocxParagraphText(n, relMap, links);
-                  if (t) out.push(t);
-                } else {
-                  for (const c of n.childNodes || []) collect(c);
-                }
-              };
-              collect(tc);
+              for (const c of tc.childNodes || []) emitNode(c, out);
               return out;
             });
             // Multi-paragraph columns (2-column DOCX table layout): emit column by column so text doesn't mix
             if (cellLines.some(arr => arr.length > 2)) {
-              cellLines.forEach(arr => lines.push(...arr));
+              cellLines.forEach(arr => outLines.push(...arr));
             } else {
               const joined = cellLines.map(arr => arr.join(" ")).filter(Boolean).join(" ");
-              if (joined) lines.push(joined);
+              if (joined) outLines.push(joined);
             }
           }
           return;
         }
-        for (const ch of node.childNodes) emitNode(ch);
+        for (const ch of node.childNodes) emitNode(ch, outLines);
       };
       for (const ch of body.childNodes) emitNode(ch);
     }

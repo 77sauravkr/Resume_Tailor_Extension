@@ -173,13 +173,22 @@
 
   function yearsOfExperience(work) {
     const now = new Date();
-    let months = 0;
+    const intervals = [];
     for (const w of work || []) {
       if (!w.start) continue;
       const [sy, sm] = w.start.split("-").map(Number);
       const [ey, em] = w.current || !w.end ? [now.getFullYear(), now.getMonth() + 1] : w.end.split("-").map(Number);
-      months += Math.max(0, (ey - sy) * 12 + (em - sm));
+      const s = sy * 12 + (sm - 1);
+      const e = ey * 12 + (em - 1);
+      if (Number.isFinite(s) && Number.isFinite(e) && e > s) intervals.push([s, e]);
     }
+    intervals.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const [s, e] of intervals) {
+      if (!merged.length || s > merged[merged.length - 1][1]) merged.push([s, e]);
+      else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+    }
+    const months = merged.reduce((sum, [s, e]) => sum + (e - s), 0);
     return (Math.round(months / 12 * 10) / 10).toString();
   }
 
