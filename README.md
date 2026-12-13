@@ -23,6 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
+- [What's new](#whats-new-in-220)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -47,6 +48,17 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Export | PDF, `.tex` (Overleaf), and "Use for Autofill" | No |
 | Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes and its resume | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.2.0
+
+- **Application tracker:** every job you tailor for is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes, the match score and a button to open the resume you sent. You can also add jobs by hand. Open it from **Applications** in the side panel.
+- **Resume history:** your last 30 tailored resumes are kept. Reopen, edit or delete any of them.
+- **Fix:** LeetCode, Behance, Medium and similar links are labelled by site, not "Portfolio".
+- **Fix:** Safe mode no longer adds near-duplicate skills (for example "Test Automation" next to "Integration Testing").
+- **Fix:** resume import now fills city, state and country from the contact line.
+- **Automatic checks:** 31 tests run on every push (GitHub Actions). Pushing a `v*` tag builds the ZIP and publishes the release.
+
+Everything the tracker saves stays in your browser. See [PRIVACY.md](PRIVACY.md).
 
 ## Install
 
@@ -215,6 +227,7 @@ flowchart TB
 | `autofill-engine.js` | Detects and fills form fields |
 | `autofill-data.js` | Profile structure and the trusted job-system list (`ATS_HOSTS`) |
 | `panel.html` / `panel.js` | Side panel |
+| `tracker.html` / `tracker.js` / `tracker-store.js` | Application tracker and resume history |
 | `editor.html` / `editor.js` | Profile and settings editor |
 | `resume-import.js` | PDF, DOCX and text parsing |
 | `resume-viewer.html` / `resume-viewer.js` | View, edit, compare and export the resume |
@@ -222,6 +235,8 @@ flowchart TB
 | `pdf-builder.js` | Builds the PDF used by "Use for Autofill" |
 | `doc-storage.js` | IndexedDB file storage |
 | `profile-defaults.js` | Default AI settings |
+| `tests/run.js` | Automatic tests (`node tests/run.js`), run by CI |
+| `.github/workflows/` | CI on every push; release build on `v*` tags |
 | `lib/` | pdf.js 3.11.174 (Apache-2.0) |
 
 ## Privacy
@@ -255,7 +270,7 @@ flowchart TB
 
 ## Testing
 
-Manual test steps are in [TEST_PLAN.md](TEST_PLAN.md). After changing code, click **Reload** on `chrome://extensions` and reload open job tabs.
+Run the automatic tests with `node tests/run.js` (no install needed; they also run on every push). Manual test steps are in [TEST_PLAN.md](TEST_PLAN.md). After changing code, click **Reload** on `chrome://extensions` and reload open job tabs.
 
 ## License
 
