@@ -12,11 +12,11 @@
 
   // Called after a resume is tailored: adds a history version and creates/updates the application row.
   // An existing row keeps its status, notes and applied date; only the resume link and score change.
-  function recordTailored(state, { company, role, url, score, data, baseId = "", now = Date.now() }) {
+  function recordTailored(state, { company, role, url, score, data, baseId = "", jd = "", now = Date.now() }) {
     const applications = (state.applications || []).slice();
     const history = (state.resumeHistory || []).slice();
     const id = newId();
-    history.unshift({ id, company: clean(company), role: clean(role), url: url || "", score: score ?? null, at: now, baseId: baseId || "", data });
+    history.unshift({ id, company: clean(company), role: clean(role), url: url || "", score: score ?? null, at: now, baseId: baseId || "", jd: jd || "", data });
     const key = jobKey(company, role);
     const at = key !== "|" ? applications.findIndex(a => jobKey(a.company, a.role) === key) : -1;
     if (at >= 0) applications[at] = { ...applications[at], resumeId: id, score: score ?? applications[at].score, url: url || applications[at].url, updatedAt: now };

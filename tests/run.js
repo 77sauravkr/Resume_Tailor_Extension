@@ -252,6 +252,58 @@ test("the cover letter prompt is small and asks for a small reply (free-tier fri
   assert.ok(!/Co4/.test(seen.prompt), "at most 3 jobs"); assert.ok(!/"P3"/.test(seen.prompt), "at most 2 projects");
 });
 
+
+// ---- bullet quality check
+const BC = require("../bullet-check.js");
+test("bullets with no number, a weak start or no result are flagged; strong ones are not", () => {
+  const r = BC.reviewBullets({ experience: [{ company: "Acme", bullets: [
+    "Worked on the billing module", "Built a payments API that cut checkout time by 40%", "Wrote services for the orders team", "Reduced build time from 12 to 4 minutes"] }], projects: [] });
+  assert.strictEqual(r.total, 4); assert.strictEqual(r.withNumber, 2);
+  const ids = r.items.map(i => i.id);
+  assert.ok(ids.includes("experience:0:0") && ids.includes("experience:0:2"));
+  assert.ok(!ids.includes("experience:0:1") && !ids.includes("experience:0:3"));
+  assert.ok(r.items[0].issues.includes("weak-start"), "weak start sorts first");
+});
+test("a bullet that only lacks an explicit result is left alone", () => {
+  const r = BC.reviewBullets({ experience: [{ company: "Acme", bullets: ["Built 3 internal tools in React"] }] });
+  assert.strictEqual(r.flagged, 0);
+});
+test("long bullets are flagged and deleted bullets are skipped", () => {
+  const long = "Built a very detailed internal reporting platform for finance, sales, support and operations teams across 4 regions worldwide";
+  const r = BC.reviewBullets({ projects: [{ title: "P", bullets: [long, "Worked on the UI"] }] }, (l, i, j) => j !== 1);
+  assert.ok(r.items[0].issues.includes("long")); assert.strictEqual(r.total, 1);
+});
+test("AI bullet suggestions never keep an invented number, tool or claim", async () => {
+  const ai = new AIService({}); const resume = { skills: [{ category: "T", items: "Java, SQL" }], experience: [{ role: "Eng", company: "Acme", bullets: ["Worked on the billing module in Java"] }] };
+  const items = [{ id: "experience:0:0", text: "Worked on the billing module in Java", issues: ["weak-start"] }, { id: "experience:0:1", text: "Wrote reports for the team", issues: ["no-number"] }, { id: "experience:0:2", text: "Handled customer tickets", issues: ["weak-start"] }];
+  ai._callWithFallback = async () => JSON.stringify({ items: [
+    { id: "experience:0:0", improved: "Built the billing module in Java", ask: "How many invoices did it process?" },
+    { id: "experience:0:1", improved: "Wrote reports that cut review time by 40%", ask: "" },
+    { id: "experience:0:2", improved: "Resolved customer tickets using Kubernetes", ask: "How many tickets per week?" }] });
+  const out = await ai.improveBullets(items, resume, "Java billing role");
+  assert.strictEqual(out[0].improved, "Built the billing module in Java"); assert.strictEqual(out[0].ask, "How many invoices did it process?");
+  assert.strictEqual(out[1].improved, "", "invented 40% rejected");
+  assert.strictEqual(out[2].improved, "", "invented tool rejected"); assert.ok(out[2].ask);
+});
+test("the key meter reports ready, resting and rejected keys without calling any API", async () => {
+  const mem = {}; globalThis.chrome = { storage: { local: { get: async k => ({ [k]: mem[k] }), set: async o => Object.assign(mem, o) } } };
+  const ai = new AIService({ geminiKeys: ["AIza-aaaaaa1", "AIza-bbbbbb2"], groqKeys: ["gsk_cccccc3"] });
+  await ai._setCool("AIza-aaaaaa1", 60000, "limit"); await ai._setCool("gsk_cccccc3", 600000, "invalid");
+  const st = await ai.keyStatus();
+  const by = Object.fromEntries(st.map(k => [k.label, k]));
+  assert.strictEqual(by["Gemini key 1"].state, "limit"); assert.ok(by["Gemini key 1"].until > Date.now());
+  assert.strictEqual(by["Gemini key 2"].state, "ready"); assert.strictEqual(by["Groq key 1"].state, "invalid");
+  await ai._setCool("AIza-bbbbbb2", 900000, "daily"); assert.strictEqual((await ai.keyStatus()).find(k => k.label === "Gemini key 2").state, "daily");
+  assert.strictEqual((await ai.keyStatus(Date.now() + 120000)).find(k => k.label === "Gemini key 1").state, "ready", "free again after the wait");
+  delete globalThis.chrome;
+});
+test("the save-job button only appears on real job pages and respects the settings", () => {
+  const src = fs.readFileSync(path.join(root, "save-button.js"), "utf8");
+  assert.ok(/window !== window\.top/.test(src), "top frame only");
+  assert.ok(/autofillOptions\?\.saveButton !== false/.test(src) && /saveButtonHidden/.test(src));
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(src), "sends nothing to any server");
+});
+
 const imp = load(["profile-defaults.js", "autofill-data.js", "resume-import.js"], { chrome: {} });
 const heuristic = vm.runInContext("ResumeImport._heuristic", imp);
 const sample = c => `Alex Sample\n${c} | alex@example.com | +91 98765 43210\nEXPERIENCE\nEngineer Jan. 2022 -- Present\nExample Corp, Pune\n- Built things\nEDUCATION\nExample University\nB.Tech in CS Aug. 2018 -- May 2022\nSKILLS\nLanguages: Java`;

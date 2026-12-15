@@ -486,3 +486,79 @@ document.getElementById("btn-pdf").addEventListener("click", () => {
 });
 window.addEventListener("beforeprint", () => fitResumePage(document.querySelector("#resume-container .page")));
 init();
+
+// ---------- Bullet check: free local review of weak bullets, plus optional AI wording (never invents numbers) ----------
+let bulletsVisible = false, bulletBusy = false;
+const bulletSuggestions = {};   // id -> { improved, ask }
+
+function renderBulletPanel() {
+  const panel = document.getElementById("bullet-panel");
+  panel.hidden = !bulletsVisible;
+  if (!bulletsVisible || !resume) return;
+  syncDomToResume();
+  const page = document.querySelector("#resume-container .page");
+  const live = page ? domKeys(page) : null;
+  const rev = AegisBulletCheck.reviewBullets(resume, (list, i, j) => !live || live.has(`${list}:${i}:${j}`));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const head = el("div", "diff-head");
+  head.append(el("h3", "", "Bullet check"), el("span", "", `${rev.withNumber} of ${rev.total} bullets have a number. ${rev.flagged} could be stronger.`));
+  const body = [head];
+  if (!rev.flagged) body.push(el("div", "bc-hint", "Nothing to fix. Every bullet has a number or a clear result."));
+  else {
+    const row = el("div", "bc-actions");
+    const ai = el("button", "secondary", "Improve wording with AI (1 call)");
+    ai.disabled = bulletBusy;
+    ai.onclick = () => improveBulletsWithAi(rev.items);
+    row.append(ai, el("span", "bc-score", "AI only rewords. It never adds numbers: you add the real ones."));
+    body.push(row);
+    for (const it of rev.items.slice(0, 15)) {
+      const card = el("div", "diff-row");
+      const tag = el("div", "diff-tag", it.label);
+      it.issues.forEach(code => tag.append(" ", el("span", "bc-chip" + (code === "weak-start" || code === "long" ? " hard" : ""), { "weak-start": "Weak start", "no-number": "No number", "no-result": "No result", long: "Too long" }[code])));
+      card.append(tag, el("div", "bc-text", it.text), el("div", "bc-hint", it.issues.map(c => AegisBulletCheck.HINTS[c]).join(" ")));
+      const sug = bulletSuggestions[it.id];
+      if (sug?.improved || sug?.ask) {
+        const box = el("div", "bc-sug");
+        if (sug.improved) {
+          box.append(el("div", "", sug.improved));
+          const use = el("button", "secondary", "Use this");
+          use.onclick = () => applyBullet(it, sug.improved);
+          const act = el("div", "bc-actions"); act.append(use); box.append(act);
+        } else box.append(el("div", "bc-hint", "The AI could not improve this without inventing something. Edit it yourself."));
+        if (sug.ask) box.append(el("div", "bc-ask", sug.ask));
+        card.append(box);
+      }
+      body.push(card);
+    }
+    if (rev.items.length > 15) body.push(el("div", "bc-hint", `Showing the 15 weakest of ${rev.items.length}.`));
+  }
+  panel.replaceChildren(...body);
+}
+
+async function improveBulletsWithAi(items) {
+  bulletBusy = true; renderBulletPanel();
+  const top = items.slice(0, 8).map(({ id, text, issues }) => ({ id, text, issues }));
+  const res = await chrome.runtime.sendMessage({ action: "REVIEW_BULLETS", items: top, resume: currentData(), jd: tailoredRecord?.jd || "" }).catch(e => ({ success: false, error: e.message }));
+  bulletBusy = false;
+  if (!res?.success) { setSaveStatus(res?.error || "AI suggestions failed.", true); renderBulletPanel(); return; }
+  res.items.forEach(r => { bulletSuggestions[r.id] = r; });
+  renderBulletPanel();
+}
+
+function applyBullet(it, text) {
+  syncDomToResume();
+  const entry = resume[it.list]?.[it.i];
+  if (!entry || !entry.bullets?.[it.j]) return;
+  entry.bullets[it.j] = text;
+  delete bulletSuggestions[it.id];
+  render();
+  saveEdits().catch(e => setSaveStatus(e.message, true));
+  renderBulletPanel();
+}
+
+document.getElementById("btn-bullets").addEventListener("click", () => {
+  bulletsVisible = !bulletsVisible;
+  document.getElementById("btn-bullets").classList.toggle("active", bulletsVisible);
+  document.getElementById("btn-bullets").textContent = bulletsVisible ? "Hide bullet check" : "Check bullets";
+  renderBulletPanel();
+});

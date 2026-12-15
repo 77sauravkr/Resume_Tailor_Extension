@@ -49,6 +49,35 @@ async function sendToTab(tabId, msg, frameId = undefined) {
   return rawSend(tabId, msg, opts);
 }
 
+// ---------- AI key meter: which keys can be used now, and when a resting one is free ----------
+let keyStatus = [];
+const fmtWait = sec => sec >= 3600 ? `${Math.ceil(sec / 3600)}h` : sec >= 90 ? `${Math.ceil(sec / 60)}m` : `${Math.max(1, sec)}s`;
+function drawMeter() {
+  const box = $("ai-meter");
+  box.hidden = !keyStatus.length;
+  if (!keyStatus.length) return;
+  const now = Date.now();
+  box.replaceChildren(...keyStatus.map(k => {
+    const left = k.until ? Math.ceil((k.until - now) / 1000) : 0;
+    const state = k.until && left <= 0 ? "ready" : k.state;
+    const el = document.createElement("span");
+    el.className = state;
+    el.textContent = state === "ready" ? `${k.label} ready`
+      : state === "invalid" ? `${k.label}: key rejected`
+      : state === "daily" ? `${k.label}: daily limit, ~${fmtWait(left)}`
+      : `${k.label}: free in ${fmtWait(left)}`;
+    if (state === "invalid") { el.style.cursor = "pointer"; el.title = "Fix the key in Settings"; el.onclick = () => openEditor("settings"); }
+    return el;
+  }));
+}
+async function refreshMeter() {
+  const res = await chrome.runtime.sendMessage({ action: "AI_STATUS" }).catch(() => null);
+  keyStatus = res?.success ? res.keys : [];
+  drawMeter();
+}
+setInterval(() => { if (keyStatus.some(k => k.until)) drawMeter(); }, 1000);   // countdown only; no calls
+setInterval(refreshMeter, 8000);
+
 // ---------- Tracker bits: due follow-ups, duplicate warning, Mark as applied, Save job, base resume ----------
 const shortDate = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -486,6 +515,7 @@ chrome.storage.onChanged.addListener(async (c, area) => {
   if (c.applications) setTracker(c.applications.newValue || []);
   if (c.coverLetters) { covers = c.coverLetters.newValue || []; renderCover(); }
   if (c.baseResumes || c.selectedBaseId) { const before = baseId; await loadProfile(); if (before !== baseId) renderMatch(); }
+  if (c.aiConfig || c.keyCooldown) refreshMeter();
   if (!c.autofillProfile && !c.aiConfig) return;
   const prevSig = resumeSig(profile);
   await loadProfile();
@@ -494,5 +524,6 @@ chrome.storage.onChanged.addListener(async (c, area) => {
 
 (async function init() {
   await loadProfile();
+  refreshMeter();
   await loadJob();
 })();

@@ -335,6 +335,8 @@
   }
 
   window.__aegisRunAutofill = autofillApplicationForm;
+  window.__aegisExtractJob = extractJobDetails;   // used by save-button.js
+  window.__aegisJsonLd = readJsonLdJob;
   window.__aegisLocateField = id => AegisAutofill.locate(id);
 
   chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {

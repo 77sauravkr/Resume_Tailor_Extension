@@ -353,6 +353,13 @@ function settingsBlock() {
     const r = await chrome.runtime.sendMessage({ action: "TEST_AI" });
     msg.replaceChildren(r?.success ? notice("Key works.") : notice(r?.error || "Key did not work.", "err"));
   };
+  const sb = h("input", { type: "checkbox" });
+  chrome.storage.local.get(["autofillOptions", "saveButtonHidden"]).then(({ autofillOptions }) => { sb.checked = autofillOptions?.saveButton !== false; });
+  sb.onchange = async () => {
+    const { autofillOptions } = await chrome.storage.local.get("autofillOptions");
+    await chrome.storage.local.set({ autofillOptions: { ...(autofillOptions || {}), saveButton: sb.checked }, ...(sb.checked ? { saveButtonHidden: [] } : {}) });
+  };
+  const sbRow = h("label", { class: "attach-row" }, sb, h("span", {}, h("b", { text: "Show a \"Save job\" button on job pages" }), h("br"), h("span", { class: "muted", text: "A small button in the corner of job posts that adds the job to your tracker. The page text is read on your device only. You can also hide it per site with its x." })));
   const keyField = (label, kl) => h("div", { class: "f w6" }, h("label", { text: label }), kl.box, h("div", {}, kl.plus));
   wrap.append(
     h("div", { class: "grid" },
@@ -362,7 +369,8 @@ function settingsBlock() {
       h("div", { class: "f w3" }, h("label", { text: "Preferred engine" }), eng),
       h("div", { class: "f w3" }, h("label", { text: "Gemini model" }), h("div", { style: "display:flex;gap:8px" }, gemModel, refreshModelsBtn))),
     h("div", { class: "muted", style: "margin-top:10px" }, "If a key hits its limit or fails, the next key is used, then the other engine."),
-    h("div", { style: "margin-top:16px;display:flex;gap:10px" }, saveBtn, testBtn), msg);
+    h("div", { style: "margin-top:16px;display:flex;gap:10px" }, saveBtn, testBtn), msg,
+    h("div", { class: "sub-h", text: "Job pages" }), sbRow);
   return wrap;
 }
 

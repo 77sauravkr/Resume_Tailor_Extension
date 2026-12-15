@@ -642,6 +642,31 @@ JD: ${this._condenseJd(jd, 2500)}`;
     return this._plain((await this._callWithFallback(prompt, { json: false, maxTokens: 600 }))).replace(/ ?\n ?/g, "\n");
   }
 
+  // Suggest stronger wording for weak bullets. It may only reword: no new numbers, tools or claims.
+  // It also asks the candidate for the real number or result to add. One AI call for up to 8 bullets.
+  async improveBullets(items, resume, jdText = "") {
+    const list = (items || []).slice(0, 8).filter(x => x && x.id && x.text);
+    if (!list.length) return [];
+    const prompt = `Improve weak resume bullets for this job. For each bullet return a better version and a question.
+RULES for "improved": keep every fact, tool and proper noun of the original. NEVER add a number, percentage, scale, tool, team size or claim that is not already in the bullet. Start with a strong past-tense verb. One sentence, at most 112 characters. Mirror the job's wording only where the bullet already says the same thing. If the bullet cannot be improved without inventing something, return it unchanged.
+RULE for "ask": one short question that asks the candidate for a REAL number or result they could add (for example "How many users or requests did this serve?"). Use "" if not useful.
+JOB (short): ${this._condenseJd(jdText, 1800) || "(not available)"}
+BULLETS (JSON): ${JSON.stringify(list.map(x => ({ id: x.id, text: x.text, problems: x.issues })))}
+Return ONLY JSON: {"items":[{"id":"","improved":"","ask":""}]}`;
+    const raw = JSON.parse(this._cleanJsonResponse(await this._callWithFallback(prompt, { maxTokens: 1100 })));
+    const arr = Array.isArray(raw) ? raw : (raw.items || raw.bullets || []);
+    const allowed = this._allowed(resume || {}, { matched: [] });
+    return list.map(x => {
+      const r = arr.find(a => a && a.id === x.id) || {};
+      let improved = this._plain(String(r.improved || "")).replace(/\*\*/g, "");
+      const digits = s => (String(s).match(/\d+(?:\.\d+)?/g) || []).join(",");
+      const ok = improved && improved !== x.text && improved.length <= 118 &&
+        digits(improved) === digits(x.text) &&                       // no invented numbers, ever
+        this._bulletOk(improved, x.text, allowed, [], x.text, []);
+      return { id: x.id, improved: ok ? improved : "", ask: this._plain(String(r.ask || "")).slice(0, 140) };
+    });
+  }
+
   async answerScreeningQuestion(question, jobContext, profile, extra = {}) {
     const inputType = extra.inputType || "textarea";
     const styleGuide = inputType === "number"
@@ -752,13 +777,35 @@ Return only the answer text.`;
     this._cool = {};
     try { this._cool = (await chrome.storage.local.get("keyCooldown")).keyCooldown || {}; } catch (e) {}
   }
-  async _setCool(key, ms) {
+  // why: "limit" (per-minute rate limit), "daily" (daily quota) or "invalid" (key rejected). Shown in the panel's key meter.
+  async _setCool(key, ms, why = "limit") {
     this._cool = null;
     await this._loadCool();
     const now = Date.now();
     this._cool[this._keyId(key)] = now + ms;
     for (const k of Object.keys(this._cool)) if (this._cool[k] < now) delete this._cool[k];
-    try { await chrome.storage.local.set({ keyCooldown: this._cool }); } catch (e) {}
+    let whyMap = {};
+    try { whyMap = (await chrome.storage.local.get("keyCooldownWhy")).keyCooldownWhy || {}; } catch (e) {}
+    whyMap[this._keyId(key)] = why;
+    for (const k of Object.keys(whyMap)) if (!(this._cool[k] > now)) delete whyMap[k];
+    try { await chrome.storage.local.set({ keyCooldown: this._cool, keyCooldownWhy: whyMap }); } catch (e) {}
+  }
+
+  // Local only, no API call: which saved keys can be used now, and when a resting one is free again.
+  async keyStatus(now = Date.now()) {
+    this._cool = null;
+    await this._loadCool();
+    let whyMap = {};
+    try { whyMap = (await chrome.storage.local.get("keyCooldownWhy")).keyCooldownWhy || {}; } catch (e) {}
+    const NAME = { gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter" };
+    const order = [this.preferred, "gemini", "groq", "openrouter"].filter((p, i, a) => a.indexOf(p) === i && NAME[p]);
+    const keysOf = p => p === "gemini" ? this.geminiKeys : p === "groq" ? this.groqKeys : this.openrouterKeys;
+    const out = [];
+    for (const p of order) keysOf(p).forEach((key, i) => {
+      const id = this._keyId(key), until = this._cool[id] > now ? this._cool[id] : 0;
+      out.push({ provider: p, label: `${NAME[p]} key ${i + 1}`, state: !until ? "ready" : whyMap[id] === "invalid" ? "invalid" : whyMap[id] === "daily" ? "daily" : "limit", until });
+    });
+    return out;
   }
 
   async _callWithFallback(prompt, opts = {}) {
@@ -786,9 +833,9 @@ Return only the answer text.`;
         errors.push(`${NAME[a.p]} key ${a.i + 1}: ${e.message}`);
         if (e.status === 429) {
           const coolMs = e.daily ? 15 * 60 * 1000 : Math.min(Math.max((+e.retryAfter || 30) * 1000, 20000), 120000);
-          await this._setCool(a.key, coolMs);
+          await this._setCool(a.key, coolMs, e.daily ? "daily" : "limit");
         } else if ([401, 403].includes(e.status) || e.fatal) {
-          await this._setCool(a.key, 10 * 60 * 1000);
+          await this._setCool(a.key, 10 * 60 * 1000, "invalid");
         }
       }
     }

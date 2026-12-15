@@ -33,7 +33,9 @@
       "js": [
         "autofill-data.js",
         "autofill-engine.js",
-        "content.js"
+        "tracker-store.js",
+        "content.js",
+        "save-button.js"
       ],
       "css": [
         "content.css"

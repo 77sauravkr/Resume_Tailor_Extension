@@ -48,6 +48,9 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Export | PDF, `.tex` (Overleaf), and "Use for Autofill" | No |
 | Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes, a follow-up date and its resume. Export to CSV | No |
 | Mark as applied, Save job | One-click tracker updates from the side panel, with a warning if you already applied | No |
+| Bullet check | Finds bullets with no number or result, and rewords them with AI without inventing numbers | Optional (free check works without a key) |
+| AI key meter | Shows which keys are ready and when a resting key is free again | No |
+| Save job button | One-click "Save job" on job pages, no side panel needed | No |
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
@@ -60,7 +63,10 @@ Plain JavaScript, Manifest V3, no build step, no server.
 - **Autofill no longer attaches your resume file.** It fills the text fields and you upload your resume yourself. Want the old behaviour? Turn on "Attach these files when I click Autofill" in Documents.
 - **Cover letters belong to one job.** A letter written for one company is never shown or pasted for another. Opening the extension never writes a letter; only the button does.
 - **Cover letters use fewer tokens:** a shorter prompt (only the bullets that match the job), a shorter job text and a smaller reply budget, so free-tier limits last longer.
-- 53 automatic tests run on every push.
+- **Bullet check** (button in the resume viewer): shows which bullets have no number, no result or a weak opening, for free. "Improve wording with AI" (1 call) rewords them, and asks you for the real number to add. It never invents a number, a tool or a claim.
+- **AI key meter:** the side panel shows each saved key as ready, or how long until it is free again (per-minute limit, daily limit, or a rejected key). It reads local data only and never calls an AI provider.
+- **Save job button:** a small button in the corner of job posts adds the job to your tracker without opening the side panel. Hide it per site with its x, or turn it off in Settings.
+- 61 automatic tests run on every push.
 
 ## What's new in 2.3.0
 

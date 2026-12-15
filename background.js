@@ -93,11 +93,11 @@ const handlers = {
     data.atsBefore = before; data.atsAfter = after; data.atsMatched = hit; data.atsTotal = total; data.atsSkipped = skipped;   // the viewer header shows these
     // Track the job and keep this version so it can be reopened later (stored only in this browser).
     const st = await chrome.storage.local.get(["applications", "resumeHistory"]);
-    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data, baseId });
+    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data, baseId, jd: ai._condenseJd(m.jobText, 2500) });
     await chrome.storage.local.set({
       latestTailoredResume: {
         data, targetRole: m.targetRole, targetCompany: m.targetCompany,
-        matchScore: after, usedAI: ai.hasKey, timestamp: Date.now(), historyId: rec.historyId, baseId
+        matchScore: after, usedAI: ai.hasKey, timestamp: Date.now(), historyId: rec.historyId, baseId, jd: ai._condenseJd(m.jobText, 2500)
       },
       applications: rec.applications, resumeHistory: rec.resumeHistory
     });
@@ -172,6 +172,12 @@ const handlers = {
     }
   },
 
+  // Which keys are ready or resting (local data only, never calls an AI provider).
+  async AI_STATUS() {
+    const { ai } = await load();
+    return { success: true, keys: await ai.keyStatus() };
+  },
+
   async TEST_AI() {
     const { ai } = await load();
     if (!ai.hasKey) return { success: false, error: "No API key saved." };
@@ -187,6 +193,14 @@ const handlers = {
     return { success: true, existed: r.existed, app: r.app };
   },
 
+  // Bullet check: one AI call that rewords weak bullets (never adds numbers). The free local check runs in the viewer.
+  async REVIEW_BULLETS(m) {
+    const { ai } = await load();
+    if (!ai.hasKey) return { success: false, error: "Add a Gemini, Groq or OpenRouter key in Settings to get AI suggestions. The free check above still works." };
+    try { return { success: true, items: await ai.improveBullets(m.items || [], m.resume || {}, m.jd || "") }; }
+    catch (e) { return { success: false, error: e.message }; }
+  },
+
   async OPEN_TRACKER() {
     await chrome.tabs.create({ url: chrome.runtime.getURL("tracker.html") });
     return { success: true };
@@ -197,7 +211,7 @@ const handlers = {
     const { resumeHistory = [] } = await chrome.storage.local.get("resumeHistory");
     const h = resumeHistory.find(x => x.id === m.id);
     if (!h) return { success: false, error: "That version was deleted." };
-    await chrome.storage.local.set({ latestTailoredResume: { data: h.data, targetRole: h.role, targetCompany: h.company, matchScore: h.score, timestamp: h.at, historyId: h.id, baseId: h.baseId || "" } });
+    await chrome.storage.local.set({ latestTailoredResume: { data: h.data, targetRole: h.role, targetCompany: h.company, matchScore: h.score, timestamp: h.at, historyId: h.id, baseId: h.baseId || "", jd: h.jd || "" } });
     return handlers.OPEN_RESUME_VIEWER({ mode: "tailored", company: h.company, role: h.role });
   },
 

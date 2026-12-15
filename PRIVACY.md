@@ -26,6 +26,7 @@ Nothing is sent to an AI provider unless you add an API key. When you do, text g
 | Importing a resume | **The full resume text, including your name, email, phone and address if the resume has them** |
 | Clicking **Run AI scan** | Your summary, skills, work history, projects and education, plus the job description. Opening the side panel only does a keyword match on your device |
 | Tailoring a resume | Your summary, skills, work history and projects, plus the job description, role and company |
+| Clicking **Improve wording with AI** in the Bullet check | Up to 8 weak bullets, your skills and a short part of the job description |
 | Generating a cover letter | Your name, summary, skills, work history and projects, plus the job description |
 | Autofill, for open-ended questions with no saved answer | Your name, summary, skills, work history, projects, notice period, expected salary, city and country, plus the question and job description |
 
@@ -40,7 +41,7 @@ Each provider handles this data under its own terms. Some free tiers may use you
 The extension also downloads OpenRouter's public list of models when an OpenRouter key is used. No personal data is in that request.
 
 ## What is shared with web pages
-When you click **Autofill**, your saved details (including equal-employment answers) are typed into the form on the page you are viewing. Check the site before you click, and review the form before you submit. Your resume and cover letter files are attached only if you turn on "Attach these files when I click Autofill" in Documents (off by default). The extension does not submit forms for you, and it never stores or fills passwords.
+When you click **Autofill**, your saved details (including equal-employment answers) are typed into the form on the page you are viewing. Check the site before you click, and review the form before you submit. Your resume and cover letter files are attached only if you turn on "Attach these files when I click Autofill" in Documents (off by default). The small "Save job" button on job pages reads the page text on your device only to decide whether it is a job post; nothing is sent anywhere. You can turn it off in Settings. The extension does not submit forms for you, and it never stores or fills passwords.
 
 ## Permissions, and why
 | Permission | Why |
