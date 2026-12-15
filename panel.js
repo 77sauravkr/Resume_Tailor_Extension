@@ -71,10 +71,94 @@ function drawMeter() {
   }));
 }
 async function refreshMeter() {
-  const res = await chrome.runtime.sendMessage({ action: "AI_STATUS" }).catch(() => null);
+  const res = await chrome.runtime.sendMessage({ action: "AI_USAGE" }).catch(() => null);
   keyStatus = res?.success ? res.keys : [];
-  drawMeter();
+  usage = res?.success ? res.usage : null; hasOpenRouter = !!res?.hasOpenRouter;
+  drawMeter(); drawSwitch(); drawUsage();
 }
+
+// ---------- Usage and limits: tokens used today, limits the providers reported, and fallbacks ----------
+let usage = null, hasOpenRouter = false, orNote = "";
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+const modelName = k => k.split("|")[1].replace(/^models\//, "").replace(/^(openai|meta-llama|google|qwen)\//, "").replace(/:free$/, "");
+const provName = k => ({ gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter" })[k.split("|")[0]] || k;
+const tag = (tagName, cls, text) => { const e = document.createElement(tagName); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function bar(frac) { const b = tag("div", "u-bar" + (frac > 0.9 ? " hot" : frac > 0.7 ? " warn" : "")), i = tag("i"); i.style.width = Math.max(2, Math.min(100, Math.round(frac * 100))) + "%"; b.append(i); return b; }
+function urow(title, right, frac) { const r = tag("div", "u-row"), t = tag("div", "u-top"); t.append(tag("span", "", title), tag("span", "", right)); r.append(t); if (frac != null) r.append(bar(frac)); return r; }
+
+// The latest fallback, shown right under the key chips so it is visible without opening anything.
+function drawSwitch() {
+  const el = $("ai-switch"), ev = usage?.events?.[0];
+  const fresh = ev && Date.now() - ev.at < 30 * 60000;
+  el.hidden = !fresh;
+  if (fresh) el.textContent = `${ev.from} hit its ${ev.why}. ${ev.to} answered instead (${ago(ev.at)}).`;
+}
+
+function drawUsage() {
+  const box = $("usage-box");
+  box.hidden = !keyStatus.length;
+  if (box.hidden || $("usage-body").hidden) return;
+  const body = $("usage-body"), u = usage || {}, kids = [];
+  const models = Object.entries(u.models || {}).sort((a, b) => b[1].tok - a[1].tok);
+  const totalTok = models.reduce((n, [, m]) => n + m.tok, 0), totalReq = models.reduce((n, [, m]) => n + m.req, 0);
+  kids.push(tag("div", "u-note", `Today: ${totalReq} AI call${totalReq === 1 ? "" : "s"}, ${fmtN(totalTok)} tokens used by this extension.`));
+
+  const gem = models.filter(([k]) => k.startsWith("gemini|"));
+  if (gem.length) {
+    const sec = tag("div", "u-sec"); sec.append(tag("h4", "", "Gemini (free)"));
+    for (const [k, m] of gem) {
+      const lim = u.limits?.[k]?.rpd;
+      const hit = lim && m.fail > 0 && m.req === 0;   // Google refused it today and it never answered
+      sec.append(urow(modelName(k), hit ? `limit reached (${lim}/day)` : lim ? `${m.req} / ${lim} requests` : `${m.req} requests · ${fmtN(m.tok)} tokens`, hit ? 1 : lim ? m.req / lim : null));
+    }
+    sec.append(tag("div", "u-note", "Google does not report remaining free quota. Counts are what this extension used; the limit appears after Google reports it. Daily quota resets at midnight Pacific time."));
+    kids.push(sec);
+  }
+  const grq = Object.values(u.groq || {}).filter(g => g.limitTok != null || g.limitReq != null);
+  if (grq.length) {
+    const sec = tag("div", "u-sec"); sec.append(tag("h4", "", "Groq (real numbers from Groq)"));
+    for (const g of grq) {
+      const name = `${g.key} \u00b7 ${g.model.replace(/^openai\//, "")}`;
+      if (g.limitTok != null && g.remainTok != null) {
+        const wait = g.resetTok && g.resetTok > Date.now() ? ` · full in ${fmtWait(Math.ceil((g.resetTok - Date.now()) / 1000))}` : "";
+        sec.append(urow(`${name}: tokens this minute`, `${fmtN(g.remainTok)} left of ${fmtN(g.limitTok)}${wait}`, 1 - g.remainTok / g.limitTok));
+      }
+      if (g.limitReq != null && g.remainReq != null) sec.append(urow(`${name}: requests today`, `${fmtN(g.remainReq)} left of ${fmtN(g.limitReq)}`, 1 - g.remainReq / g.limitReq));
+    }
+    kids.push(sec);
+  } else {
+    const grqUsed = models.filter(([k]) => k.startsWith("groq|"));
+    if (grqUsed.length) { const sec = tag("div", "u-sec"); sec.append(tag("h4", "", "Groq")); grqUsed.forEach(([k, m]) => sec.append(urow(modelName(k), `${m.req} requests · ${fmtN(m.tok)} tokens`))); kids.push(sec); }
+  }
+  const orUsed = models.filter(([k]) => k.startsWith("openrouter|"));
+  if (hasOpenRouter || orUsed.length) {
+    const sec = tag("div", "u-sec"); sec.append(tag("h4", "", "OpenRouter (free models)"));
+    const o = u.openrouter;
+    if (o && o.limit != null && o.used != null) sec.append(urow("Free-model requests today", `${o.used} / ${o.limit}`, o.used / o.limit));
+    orUsed.forEach(([k, m]) => sec.append(urow(modelName(k), `${m.req} requests · ${fmtN(m.tok)} tokens`)));
+    if (hasOpenRouter) {
+      const b = tag("button", "linkish u-btn", o ? `Refresh OpenRouter count (checked ${ago(o.at)})` : "Check OpenRouter count (1 small request)");
+      b.onclick = async () => { b.disabled = true; b.textContent = "Checking\u2026"; const r = await chrome.runtime.sendMessage({ action: "AI_USAGE", refreshOpenRouter: true }).catch(() => null); orNote = r?.note || ""; await refreshMeter(); };
+      sec.append(b); if (orNote) sec.append(tag("div", "u-note", orNote.slice(0, 120)));
+    }
+    kids.push(sec);
+  }
+  const ev = (u.events || []).slice(0, 5);
+  if (ev.length) {
+    const sec = tag("div", "u-sec"); sec.append(tag("h4", "", "Recent switches"));
+    ev.forEach(e => sec.append(tag("div", "u-ev", `${ago(e.at)}: ${e.from} hit its ${e.why}, ${e.to} answered.`)));
+    kids.push(sec);
+  }
+  if (!models.length && !grq.length) kids.push(tag("div", "u-note", "No AI calls yet today. Numbers appear after the first one."));
+  body.replaceChildren(...kids);
+}
+$("btn-usage").onclick = () => {
+  const open = $("usage-body").hidden;
+  $("usage-body").hidden = !open; $("btn-usage").setAttribute("aria-expanded", String(open));
+  $("btn-usage").textContent = open ? "Hide usage and limits" : "Usage and limits";
+  drawUsage();
+};
 setInterval(() => { if (keyStatus.some(k => k.until)) drawMeter(); }, 1000);   // countdown only; no calls
 setInterval(refreshMeter, 8000);
 
@@ -515,7 +599,7 @@ chrome.storage.onChanged.addListener(async (c, area) => {
   if (c.applications) setTracker(c.applications.newValue || []);
   if (c.coverLetters) { covers = c.coverLetters.newValue || []; renderCover(); }
   if (c.baseResumes || c.selectedBaseId) { const before = baseId; await loadProfile(); if (before !== baseId) renderMatch(); }
-  if (c.aiConfig || c.keyCooldown) refreshMeter();
+  if (c.aiConfig || c.keyCooldown || c.aiUsage) refreshMeter();
   if (!c.autofillProfile && !c.aiConfig) return;
   const prevSig = resumeSig(profile);
   await loadProfile();

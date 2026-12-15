@@ -178,6 +178,17 @@ const handlers = {
     return { success: true, keys: await ai.keyStatus() };
   },
 
+  // Usage numbers for the panel's meter. Local data only, unless the user asks to refresh OpenRouter's counter.
+  async AI_USAGE(m) {
+    const { ai } = await load();
+    let note = "";
+    if (m.refreshOpenRouter) { try { await ai.refreshOpenRouterUsage(); } catch (e) { note = e.message; } }
+    await AIService._lq;
+    const l = (await chrome.storage.local.get("aiUsage")).aiUsage || {};
+    if (l.day !== AIService.pacificDay()) l.models = {};
+    return { success: true, usage: l, keys: await ai.keyStatus(), hasOpenRouter: ai.openrouterKeys.length > 0, note };
+  },
+
   async TEST_AI() {
     const { ai } = await load();
     if (!ai.hasKey) return { success: false, error: "No API key saved." };

@@ -13,6 +13,7 @@ Everything below is stored in your browser (`chrome.storage.local`) on your devi
 - The latest tailored resume, cover letter, recent match results and saved answers to application questions.
 - Your application tracker (company, job title, link, status, follow-up date, notes), your recent tailored resumes, and any base resumes you save, so you can reopen them. You can delete any of them on the Applications page.
 - "Export CSV" creates a file on your own computer. Nothing is uploaded.
+- Daily AI usage counts (requests and tokens per model), limits reported by the providers and recent fallbacks, so the panel can show them. They hold no resume or job text.
 
 This storage is **not encrypted** by the extension. Anyone with access to your browser profile could read it.
 
@@ -26,6 +27,7 @@ Nothing is sent to an AI provider unless you add an API key. When you do, text g
 | Importing a resume | **The full resume text, including your name, email, phone and address if the resume has them** |
 | Clicking **Run AI scan** | Your summary, skills, work history, projects and education, plus the job description. Opening the side panel only does a keyword match on your device |
 | Tailoring a resume | Your summary, skills, work history and projects, plus the job description, role and company |
+| Clicking **Check OpenRouter count** in Usage and limits | Only your OpenRouter key, to read your free-model request counter |
 | Clicking **Improve wording with AI** in the Bullet check | Up to 8 weak bullets, your skills and a short part of the job description |
 | Generating a cover letter | Your name, summary, skills, work history and projects, plus the job description |
 | Autofill, for open-ended questions with no saved answer | Your name, summary, skills, work history, projects, notice period, expected salary, city and country, plus the question and job description |

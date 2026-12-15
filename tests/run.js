@@ -304,6 +304,64 @@ test("the save-job button only appears on real job pages and respects the settin
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(src), "sends nothing to any server");
 });
 
+
+// ---- usage ledger: tokens used, limits the providers report, and fallbacks
+test("rate-limit durations from Groq headers are read as seconds", () => {
+  const P = AIService.parseDuration;
+  assert.strictEqual(P("7.66s"), 7.66); assert.strictEqual(P("1m30s"), 90); assert.strictEqual(P("2m59.56s"), 179.56);
+  assert.strictEqual(P("250ms"), 0.25); assert.strictEqual(P("1h2m"), 3720); assert.strictEqual(P(""), null); assert.strictEqual(P("soon"), null);
+});
+test("the real free-tier limit is learned from Google's quota error", () => {
+  const body = JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota.", details: [
+    { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [
+      { quotaMetric: "generativelanguage.googleapis.com/generate_content_free_tier_requests", quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaValue: "250" },
+      { quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", quotaValue: "10" }] }] } });
+  assert.deepStrictEqual({ ...AIService.geminiQuota(body) }, { rpd: 250, rpm: 10 });
+  assert.deepStrictEqual({ ...AIService.geminiQuota(JSON.stringify({ error: { message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 50" } })) }, { rpm: 50 });
+  assert.strictEqual(AIService.geminiQuota("not json"), null);
+});
+test("the usage day follows Pacific time", () => {
+  assert.strictEqual(AIService.pacificDay(Date.UTC(2026, 11, 16, 7, 59)), "2026-12-15");   // 23:59 the day before in Los Angeles
+  assert.strictEqual(AIService.pacificDay(Date.UTC(2026, 11, 16, 8, 1)), "2026-12-16");
+});
+test("a Gemini limit that falls back to Groq is counted, learned and shown as a switch", async () => {
+  const mem = {}; globalThis.chrome = { storage: { local: { get: async k => ({ [k]: mem[k] }), set: async o => Object.assign(mem, o) } } };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    url = String(url);
+    if (/v1beta\/models\?/.test(url)) return new Response(JSON.stringify({ models: [{ name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] }] }), { status: 200 });
+    if (/generativelanguage.*generateContent/.test(url)) return new Response(JSON.stringify({ error: { code: 429, message: "quota", details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", quotaValue: "250" }] }] } }), { status: 429 });
+    if (/api\.groq\.com/.test(url)) return new Response(JSON.stringify({ choices: [{ message: { content: "{\"ok\":true}" } }], usage: { total_tokens: 321 } }),
+      { status: 200, headers: { "x-ratelimit-limit-tokens": "8000", "x-ratelimit-remaining-tokens": "7200", "x-ratelimit-reset-tokens": "7.5s", "x-ratelimit-limit-requests": "1000", "x-ratelimit-remaining-requests": "990" } });
+    throw new Error("unexpected " + url);
+  };
+  try {
+    const ai = new AIService({ geminiKeys: ["AIza-test-key1"], groqKeys: ["gsk_test_key1"], preferredProvider: "gemini" });
+    const out = await ai._callWithFallback("hello", { wait: false });
+    await AIService._lq;
+    assert.ok(/ok/.test(out));
+    const l = mem.aiUsage;
+    assert.ok(l.models["gemini|gemini-2.5-flash"].fail >= 1, "gemini failure counted");
+    assert.strictEqual(l.models["groq|openai/gpt-oss-120b"].req, 1); assert.strictEqual(l.models["groq|openai/gpt-oss-120b"].tok, 321);
+    assert.strictEqual(l.limits["gemini|gemini-2.5-flash"].rpd, 250, "limit learned from Google");
+    const g = Object.values(l.groq)[0]; assert.strictEqual(g.remainTok, 7200); assert.strictEqual(g.limitTok, 8000); assert.ok(g.resetTok > Date.now()); assert.strictEqual(g.remainReq, 990);
+    assert.strictEqual(l.events.length, 1);
+    assert.ok(l.events[0].from.startsWith("Gemini key 1") && l.events[0].to.startsWith("Groq key 1") && l.events[0].why === "daily limit", JSON.stringify(l.events[0]));
+    assert.strictEqual(l.day, AIService.pacificDay());
+  } finally { globalThis.fetch = realFetch; delete globalThis.chrome; }
+});
+test("a call that works first time makes no fallback note, and counts tokens", async () => {
+  const mem = {}; globalThis.chrome = { storage: { local: { get: async k => ({ [k]: mem[k] }), set: async o => Object.assign(mem, o) } } };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async url => /v1beta\/models\?/.test(String(url)) ? new Response(JSON.stringify({ models: [{ name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] }] }), { status: 200 })
+    : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{\"ok\":true}" }] } }], usageMetadata: { totalTokenCount: 1234 } }), { status: 200 });
+  try {
+    const ai = new AIService({ geminiKeys: ["AIza-test-key2"] });
+    await ai._callWithFallback("hello", { wait: false }); await AIService._lq;
+    const m = mem.aiUsage.models["gemini|gemini-2.5-flash"]; assert.strictEqual(m.req, 1); assert.strictEqual(m.tok, 1234); assert.strictEqual((mem.aiUsage.events || []).length, 0);
+  } finally { globalThis.fetch = realFetch; delete globalThis.chrome; }
+});
+
 const imp = load(["profile-defaults.js", "autofill-data.js", "resume-import.js"], { chrome: {} });
 const heuristic = vm.runInContext("ResumeImport._heuristic", imp);
 const sample = c => `Alex Sample\n${c} | alex@example.com | +91 98765 43210\nEXPERIENCE\nEngineer Jan. 2022 -- Present\nExample Corp, Pune\n- Built things\nEDUCATION\nExample University\nB.Tech in CS Aug. 2018 -- May 2022\nSKILLS\nLanguages: Java`;

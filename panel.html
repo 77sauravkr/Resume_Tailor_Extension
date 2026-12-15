@@ -50,6 +50,11 @@
     </div>
     <div class="muted center-note" id="score-src"></div>
     <div class="meter" id="ai-meter" hidden aria-live="polite"></div>
+    <div class="switch-note" id="ai-switch" hidden role="status"></div>
+    <div class="usage" id="usage-box" hidden>
+      <button class="linkish" id="btn-usage" aria-expanded="false" aria-controls="usage-body">Usage and limits</button>
+      <div id="usage-body" hidden></div>
+    </div>
     <div class="center-note"><button class="linkish" id="btn-ai-scan" hidden>Run AI scan (1 API call)</button></div>
     <div id="kw-empty" class="muted">Open a job posting to see how your resume matches.</div>
     <div id="kw-wrap" hidden>

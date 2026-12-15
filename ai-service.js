@@ -808,6 +808,94 @@ Return only the answer text.`;
     return out;
   }
 
+  // ---------- Usage ledger: what this extension used today, limits the providers reported, and fallbacks ----------
+  // Stored locally in chrome.storage.local ("aiUsage"). No provider reports free Gemini quota, so Gemini numbers are
+  // counted here; Groq's limits come from its response headers; OpenRouter's from its /key endpoint (on request).
+  static pacificDay(now = Date.now()) {   // Gemini's daily quota resets at midnight Pacific time
+    try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(now); } catch (e) { return new Date(now).toISOString().slice(0, 10); }
+  }
+  static _ledger(fn) {
+    AIService._lq = (AIService._lq || Promise.resolve()).then(async () => {
+      try {
+        const l = (await chrome.storage.local.get("aiUsage")).aiUsage || {};
+        const day = AIService.pacificDay();
+        if (l.day !== day) { l.day = day; l.models = {}; }
+        l.models = l.models || {}; l.limits = l.limits || {}; l.groq = l.groq || {}; l.events = l.events || [];
+        fn(l);
+        await chrome.storage.local.set({ aiUsage: l });
+      } catch (e) {}
+    });
+    return AIService._lq;
+  }
+  static shortModel(m) { return String(m || "").replace(/^models\//, "").replace(/^(openai|meta-llama|google|qwen)\//, "").replace(/:free$/, ""); }
+  // "1m30.5s", "7.66s", "250ms" -> seconds
+  static parseDuration(str) {
+    const m = /^(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?(?:([\d.]+)ms)?$/.exec(String(str || "").trim());
+    if (!m || !String(str || "").trim()) return null;
+    return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) + (+m[4] || 0) / 1000;
+  }
+  // Google's 429 body names the exhausted quota and its value; learn the real free-tier limit from it.
+  static geminiQuota(body) {
+    const out = {};
+    try {
+      const err = JSON.parse(body).error || {};
+      for (const d of err.details || []) for (const v of d.violations || []) {
+        const id = String(v.quotaId || v.quotaMetric || ""), n = +v.quotaValue;
+        if (!n) continue;
+        if (/PerDay/i.test(id)) out.rpd = n;
+        else if (/Token/i.test(id) && /PerMinute/i.test(id)) out.tpm = n;
+        else if (/PerMinute/i.test(id)) out.rpm = n;
+      }
+      if (!Object.keys(out).length) {
+        const m = /limit:\s*(\d+)/i.exec(String(err.message || ""));
+        if (m) out[/per[\s_-]*day|daily/i.test(err.message) ? "rpd" : "rpm"] = +m[1];
+      }
+    } catch (e) {}
+    return Object.keys(out).length ? out : null;
+  }
+  // One provider attempt finished (ok or failed). Records counts, learned limits, Groq headers and the trail used for "fell back" notes.
+  _note(provider, model, ok, info = {}) {
+    const NAME = { gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter" };
+    const keyLabel = this._ctx?.label || NAME[provider];
+    const label = `${keyLabel} \u00b7 ${AIService.shortModel(model)}`;
+    (this._trail = this._trail || []).push({ label, ok, why: info.why || "" });
+    if (ok) this._last = { provider, model, label };
+    const k = `${provider}|${model}`, now = Date.now();
+    AIService._ledger(l => {
+      const m = l.models[k] = l.models[k] || { req: 0, tok: 0, fail: 0 };
+      if (ok) { m.req++; m.tok += info.tokens || 0; } else m.fail++;
+      if (info.quota) l.limits[k] = { ...(l.limits[k] || {}), ...info.quota, at: now };
+      if (info.headers) l.groq[`${keyLabel}|${model}`] = { key: keyLabel, model, ...info.headers, at: now };
+    });
+  }
+  // A fallback happened if an earlier attempt failed and a later one answered.
+  _noteFallback() {
+    const bad = (this._trail || []).find(t => !t.ok);
+    if (!bad || !this._last) return;
+    const ev = { at: Date.now(), from: bad.label, to: this._last.label, why: bad.why || "failed" };
+    AIService._ledger(l => {
+      l.last = { label: this._last.label, at: ev.at };
+      const top = l.events[0];
+      if (!(top && top.from === ev.from && top.to === ev.to && ev.at - top.at < 60000)) l.events.unshift(ev);
+      l.events = l.events.slice(0, 12);
+    });
+  }
+  static whyText(e) { return e?.status === 429 ? (e.daily ? "daily limit" : "rate limit") : [401, 403].includes(e?.status) || e?.fatal ? "key rejected" : e?.status ? `error ${e.status}` : "failed"; }
+
+  // Ask OpenRouter how much of the free daily quota this key has used (only when the user asks; one small request).
+  async refreshOpenRouterUsage() {
+    const key = this.openrouterKeys[0];
+    if (!key) return null;
+    const res = await fetch("https://openrouter.ai/api/v1/key", { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(12000) });
+    if (!res.ok) throw this._apiError("OpenRouter", res.status, await res.text(), res.headers.get("retry-after"));
+    const d = (await res.json()).data || {};
+    const f = d.free_model_daily_requests;
+    const snap = f && typeof f.limit === "number" ? { used: f.used, limit: f.limit, remaining: f.remaining } : { used: d.usage, limit: d.limit ?? null, remaining: d.limit_remaining ?? null };
+    snap.at = Date.now(); snap.free = !!d.is_free_tier;
+    await AIService._ledger(l => { l.openrouter = snap; });
+    return snap;
+  }
+
   async _callWithFallback(prompt, opts = {}) {
     await this._loadCool();
     const order = [this.preferred, "gemini", "groq", "openrouter"].filter((p, i, a) => a.indexOf(p) === i && ["gemini", "groq", "openrouter"].includes(p));
@@ -824,13 +912,16 @@ Return only the answer text.`;
       throw new Error(`All keys are rate-limited or invalid right now. Retry in ~${wait}s, add another key, or fix the key in Settings.`);
     }
     const est = Math.ceil(String(prompt).length / 3.4) + (opts.maxTokens || 3000);
+    if (!opts.retried) this._trail = [];
     for (const a of ready) {
+      this._ctx = { label: `${NAME[a.p]} key ${a.i + 1}` };
       try {
         if (a.p === "groq") await this._pace(a.key, est);
         const r = a.p === "gemini" ? await this._callGemini(prompt, a.key, opts) : a.p === "groq" ? await this._callGroq(prompt, a.key, opts) : await this._callOpenRouter(prompt, a.key, opts);
-        if (r?.trim()) return r;
+        if (r?.trim()) { this._noteFallback(); return r; }
       } catch (e) {
         errors.push(`${NAME[a.p]} key ${a.i + 1}: ${e.message}`);
+        if (!(this._trail || []).some(t => t.label.startsWith(this._ctx.label) && !t.ok)) this._trail.push({ label: this._ctx.label, ok: false, why: AIService.whyText(e) });
         if (e.status === 429) {
           const coolMs = e.daily ? 15 * 60 * 1000 : Math.min(Math.max((+e.retryAfter || 30) * 1000, 20000), 120000);
           await this._setCool(a.key, coolMs, e.daily ? "daily" : "limit");
@@ -928,10 +1019,12 @@ Return only the answer text.`;
         if (!res.ok) {
           const e = this._apiError("OpenRouter", res.status, await res.text(), res.headers.get("retry-after"));
           if (res.status === 401 || res.status === 403) e.fatal = true;   // bad key: other models fail too
+          this._note("openrouter", model, false, { why: AIService.whyText(e) });
           throw e;
         }
-        const content = (await res.json()).choices?.[0]?.message?.content;
-        if (content && content.trim()) return content;
+        const body = await res.json();
+        const content = body.choices?.[0]?.message?.content;
+        if (content && content.trim()) { this._note("openrouter", model, true, { tokens: body.usage?.total_tokens || 0 }); return content; }
       } catch (e) { lastError = e; if (e.fatal) break; }
     }
     throw lastError || new Error("OpenRouter returned an empty response.");
@@ -951,13 +1044,23 @@ Return only the answer text.`;
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(30000)
         });
+        // Groq reports its real remaining quota on every answer.
+        const hdr = n => res.headers.get(n);
+        const num = v => (v == null || v === "" || isNaN(+v) ? null : +v);
+        const sec = v => AIService.parseDuration(v);
+        const headers = { limitTok: num(hdr("x-ratelimit-limit-tokens")), remainTok: num(hdr("x-ratelimit-remaining-tokens")), limitReq: num(hdr("x-ratelimit-limit-requests")), remainReq: num(hdr("x-ratelimit-remaining-requests")) };
+        if (sec(hdr("x-ratelimit-reset-tokens")) != null) headers.resetTok = Date.now() + sec(hdr("x-ratelimit-reset-tokens")) * 1000;
+        if (sec(hdr("x-ratelimit-reset-requests")) != null) headers.resetReq = Date.now() + sec(hdr("x-ratelimit-reset-requests")) * 1000;
+        const hasHdr = Object.values(headers).some(v => v != null);
         if (!res.ok) {
           const e = this._apiError("Groq", res.status, await res.text(), res.headers.get("retry-after"));
           if (res.status === 401 || res.status === 403) e.fatal = true;   // bad key: other models will fail too
+          this._note("groq", model, false, { why: AIService.whyText(e), headers: hasHdr ? headers : null });
           throw e;
         }
-        const content = (await res.json()).choices?.[0]?.message?.content;
-        if (content && content.trim()) return content;
+        const body = await res.json();
+        const content = body.choices?.[0]?.message?.content;
+        if (content && content.trim()) { this._note("groq", model, true, { tokens: body.usage?.total_tokens || 0, headers: hasHdr ? headers : null }); return content; }
       } catch (e) { lastError = e; if (e.fatal) break; }
     }
     throw lastError || new Error("Groq returned an empty response.");
@@ -1044,11 +1147,13 @@ Return only the answer text.`;
             if ([401, 403].includes(res.status) || (res.status === 400 && /api[\s_-]?key|API_KEY_INVALID|key not valid/i.test(rawBody))) {
               e.fatal = true;
             }
+            this._note("gemini", model, false, { why: AIService.whyText(e), quota: res.status === 429 ? AIService.geminiQuota(rawBody) : null });
             throw e;
           }
-          const parts = (await res.json()).candidates?.[0]?.content?.parts || [];
+          const data = await res.json();
+          const parts = data.candidates?.[0]?.content?.parts || [];
           const text = (parts.some(p => !p.thought) ? parts.filter(p => !p.thought) : parts).map(p => p.text).join("");
-          if (text && text.trim()) return text;
+          if (text && text.trim()) { this._note("gemini", model, true, { tokens: data.usageMetadata?.totalTokenCount || 0 }); return text; }
           break;
         } catch (e) {
           lastError = e;

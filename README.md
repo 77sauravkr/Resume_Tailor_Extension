@@ -49,7 +49,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes, a follow-up date and its resume. Export to CSV | No |
 | Mark as applied, Save job | One-click tracker updates from the side panel, with a warning if you already applied | No |
 | Bullet check | Finds bullets with no number or result, and rewords them with AI without inventing numbers | Optional (free check works without a key) |
-| AI key meter | Shows which keys are ready and when a resting key is free again | No |
+| AI key meter | Shows which keys are ready, when a resting key is free again, tokens used today, provider limits and any fallback | No |
 | Save job button | One-click "Save job" on job pages, no side panel needed | No |
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
@@ -66,7 +66,11 @@ Plain JavaScript, Manifest V3, no build step, no server.
 - **Bullet check** (button in the resume viewer): shows which bullets have no number, no result or a weak opening, for free. "Improve wording with AI" (1 call) rewords them, and asks you for the real number to add. It never invents a number, a tool or a claim.
 - **AI key meter:** the side panel shows each saved key as ready, or how long until it is free again (per-minute limit, daily limit, or a rejected key). It reads local data only and never calls an AI provider.
 - **Save job button:** a small button in the corner of job posts adds the job to your tracker without opening the side panel. Hide it per site with its x, or turn it off in Settings.
-- 61 automatic tests run on every push.
+- **Usage and limits (in the AI key meter):** tokens and requests used today per model, a note when one provider hits its limit and another answers ("Gemini key 1 hit its daily limit. Groq key 1 answered instead"), and the limits each provider reports.
+  - **Groq:** real remaining tokens this minute and requests today, read from Groq's response headers.
+  - **OpenRouter:** free-model requests used today, fetched only when you click the refresh link (one small request).
+  - **Gemini:** Google does not report remaining free quota, so the panel counts what this extension used and shows the limit once Google reports it in a limit error. Daily quota resets at midnight Pacific time.
+- 66 automatic tests run on every push.
 
 ## What's new in 2.3.0
 
