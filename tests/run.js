@@ -205,6 +205,9 @@ test("the 'using X' form is All mode only and needs the same kind of work", () =
   const r = weave(["Jest"], "all"); assert.ok(/unit tests for the billing module using Jest/.test(r.experience[0].bullets[1]), allBullets(r));
   assert.ok(!/Jest/.test(allBullets(weave(["Jest"], "safe", { Jest: "related" }))), "Safe needs a named tool, not just the same topic");
 });
+test("a practice like Unit Testing is never added as 'using Unit Testing'", () => {
+  const r = weave(["Unit Testing"], "all"); assert.ok(!/using Unit Testing/i.test(allBullets(r)), allBullets(r));
+});
 test("a rewritten bullet never wraps past one printed line", () => {
   const ai = new AIService({}), r = mkResume(); r.experience[0].bullets[0] = "Deployed backend services on AWS for the payments, orders, inventory, billing, support and reporting teams worldwide";
   ai._weave(r, { add: ["Docker"] }, { mode: "all" }); assert.strictEqual(r.experience[0].bullets[0].length < 119, true); assert.ok(!/Docker/.test(r.experience[0].bullets[0]));

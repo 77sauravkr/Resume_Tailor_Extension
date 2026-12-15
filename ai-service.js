@@ -63,6 +63,8 @@ const FAMILIES = [
   { terms: ["jest", "junit", "pytest", "selenium", "cypress", "playwright", "postman", "mocha", "testng", "test automation", "unit testing", "integration testing", "tdd"], cue: /\b(tests?|testing|qa|coverage|regression|validat\w*)/i },
   { terms: ["pandas", "numpy", "tensorflow", "pytorch", "scikit-learn", "spark", "hadoop", "airflow", "tableau", "power bi", "etl", "machine learning"], cue: /\b(models?|datasets?|analytics|prediction\w*|dashboards?|etl|reports?)\b/i }
 ];
+// Practices and concepts, not tools: they can sit next to a tool a bullet names, but are never added as "using X".
+const CONCEPT_TERMS = /^(unit testing|integration testing|test automation|tdd|microservices|rest apis|devops|ci\/cd|machine learning|etl|serverless|event-driven|nosql)$/i;
 const familyOf = kw => {
   const k = String(kw).toLowerCase(), words = k.split(/[^a-z0-9+#.\/]+/).filter(Boolean);
   return FAMILIES.find(f => f.terms.includes(k) || words.some(w => f.terms.includes(w))) || null;
@@ -535,6 +537,7 @@ ${JSON.stringify({
       if (total >= MAX_TOTAL) break;
       if (everywhere(k)) continue;
       const fam = familyOf(k);
+      const usable = !CONCEPT_TERMS.test(k);   // "using Unit Testing" reads wrong: only tools get the "using X" form
       let best = null;
       entries.forEach(({ e, kind, label }, ei) => {
         if ((perEntry.get(ei) || 0) >= MAX_PER_ENTRY) return;
@@ -542,7 +545,7 @@ ${JSON.stringify({
           const text = plain(raw);
           if (touched.has(ei + ":" + bi)) return;
           const anchor = fam.terms.find(t => t.toLowerCase() !== k.toLowerCase() && termRe(t).test(text));
-          const cue = mode === "all" && fam.cue.test(text) && !/\busing\b/i.test(text);
+          const cue = mode === "all" && usable && fam.cue.test(text) && !/\busing\b/i.test(text);
           if (!anchor && !cue) return;
           const score = anchor ? 3 : 1;
           if (!best || score > best.score) best = { ei, bi, anchor, score, kind, label, text };

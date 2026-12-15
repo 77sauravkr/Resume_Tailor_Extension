@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-240)
+- [What's new](#whats-new-in-241)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -54,6 +54,12 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.4.1
+
+- **Fix:** All mode no longer writes odd phrases such as "using Unit Testing". Only tools (for example Jest) get the "using X" form; practices stay in Skills and next to tools a bullet already names.
+- **Walkthrough video updated:** it now shows cover letters for one job, Autofill that does not attach your resume, Mark as applied, Bullet check, the Save job button and the AI key meter with usage and limits.
+- 67 automatic tests run on every push.
 
 ## What's new in 2.4.0
 
