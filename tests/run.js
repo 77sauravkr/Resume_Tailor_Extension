@@ -2,7 +2,15 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const root = path.join(__dirname, "..");
 let passed = 0, failed = 0;
-const test = (name, fn) => { try { fn(); passed++; console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + e.message); } };
+const queue = [];
+const test = (name, fn) => queue.push([name, fn]);   // run in order at the end, so async tests are really awaited
+async function runAll() {
+  for (const [name, fn] of queue) {
+    try { await fn(); passed++; console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + e.message); }
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
 
 // ---- every JS file must parse
 const jsFiles = fs.readdirSync(root).filter(f => f.endsWith(".js"));
@@ -144,6 +152,7 @@ test("re-tailoring remembers which base resume was used", () => {
   assert.strictEqual(r.resumeHistory[0].baseId, "b1");
 });
 
+
 // ---- small bug fixes
 const D = load(["profile-defaults.js", "autofill-data.js"]).AegisAutofillData;
 test("LeetCode link is labelled LeetCode, not Portfolio", () => {
@@ -165,6 +174,84 @@ test("a different kind of testing is still added", () => {
   ai._addKeywords(out, { add: ["Integration Testing"] });
   assert.ok(/Integration Testing/.test(out.skills.map(l => l.items).join(", ")));
 });
+
+// ---- skills worked into experience bullets and projects
+const mkResume = () => ({
+  skills: [{ category: "Tools", items: "AWS, Git" }],
+  experience: [{ role: "Engineer", company: "Example Corp", bullets: ["Deployed backend services on AWS for 3 teams", "Wrote unit tests for the billing module", "Built REST APIs in Node.js for orders"] }],
+  projects: [{ title: "Shop", techStack: "React, Node.js, MongoDB", bullets: ["Built a storefront UI with React and Redux", "Designed MongoDB schemas for products"] }]
+});
+const weave = (add, mode, status = {}) => { const ai = new AIService({}), r = mkResume(); ai._weave(r, { add }, { mode, status }); return r; };
+const allBullets = r => [...r.experience, ...r.projects].flatMap(e => e.bullets).join(" | ");
+test("All mode joins a keyword to a technology the bullet already names", () => {
+  const r = weave(["Docker"], "all"); assert.ok(/on AWS and Docker/.test(r.experience[0].bullets[0]), allBullets(r));
+  assert.strictEqual(r.placements[0].term, "Docker"); assert.strictEqual(r.placements[0].where, "Example Corp");
+});
+test("Safe mode only works in keywords the resume already backs", () => {
+  assert.ok(!/Docker/.test(allBullets(weave(["Docker"], "safe", { Docker: "quick" }))));
+  assert.ok(/Docker/.test(allBullets(weave(["Docker"], "safe", { Docker: "related" }))));
+  assert.ok(!/Docker/.test(allBullets(weave(["Docker"], "safe", {}))), "no status, nothing woven");
+});
+test("a project's tech stack grows when its stack holds the same kind of tool", () => {
+  const r = weave(["Redis"], "all"); assert.ok(/Redis/.test(r.projects[0].bullets[1]), allBullets(r)); assert.ok(/MongoDB, Redis/.test(r.projects[0].techStack), r.projects[0].techStack);
+});
+test("a keyword with no matching work is left to Skills and Summary", () => {
+  const r = weave(["Kafka"], "all"); assert.ok(!/Kafka/.test(allBullets(r))); assert.strictEqual(r.placements.length, 0);
+});
+test("a keyword already on the resume is not repeated", () => {
+  const r = weave(["AWS"], "all"); assert.ok(!/AWS and AWS/.test(allBullets(r))); assert.strictEqual(r.placements.length, 0);
+});
+test("the 'using X' form is All mode only and needs the same kind of work", () => {
+  const r = weave(["Jest"], "all"); assert.ok(/unit tests for the billing module using Jest/.test(r.experience[0].bullets[1]), allBullets(r));
+  assert.ok(!/Jest/.test(allBullets(weave(["Jest"], "safe", { Jest: "related" }))), "Safe needs a named tool, not just the same topic");
+});
+test("a rewritten bullet never wraps past one printed line", () => {
+  const ai = new AIService({}), r = mkResume(); r.experience[0].bullets[0] = "Deployed backend services on AWS for the payments, orders, inventory, billing, support and reporting teams worldwide";
+  ai._weave(r, { add: ["Docker"] }, { mode: "all" }); assert.strictEqual(r.experience[0].bullets[0].length < 119, true); assert.ok(!/Docker/.test(r.experience[0].bullets[0]));
+});
+test("one keyword per bullet and at most two bullets per job", () => {
+  const ai = new AIService({}), r = mkResume();
+  r.experience[0].bullets = ["Deployed services on AWS", "Ran jobs on Azure", "Managed GCP projects", "Shipped to Linux servers"];
+  ai._weave(r, { add: ["Docker", "Kubernetes", "Terraform", "Jenkins"] }, { mode: "all" });
+  assert.ok(r.placements.filter(p => p.where === "Example Corp").length <= 2, JSON.stringify(r.placements));
+  r.experience[0].bullets.forEach(b => assert.ok(!/Docker.*Kubernetes|Kubernetes.*Terraform/.test(b), b));
+});
+test("tailoring with no AI key works keywords in too", () => {
+  const ai = new AIService({}), r = mkResume();
+  return ai.tailorResume("We need Docker on AWS and Node.js", r, "SDE", "Acme", ["Docker"], { mode: "all", status: {} }).then(out => {
+    assert.ok(/AWS and Docker/.test(out.experience[0].bullets[0].replace(/\*\*/g, "")), out.experience[0].bullets[0]); assert.strictEqual(out.bulletCount, undefined);
+    assert.strictEqual(out.experience[0].bullets.length, 3);
+  });
+});
+
+
+// ---- cover letters are per job and use a small prompt
+test("a cover letter is found only for the job it was written for", () => {
+  let list = T.putCover([], { company: "Acme", role: "SDE", url: "https://jobs.example.com/acme/1", text: "Dear Acme", now: 1 });
+  list = T.putCover(list, { company: "Globex", role: "Dev", url: "https://jobs.example.com/globex/9", text: "Dear Globex", now: 2 });
+  assert.strictEqual(T.findCover(list, { company: "acme", role: "sde" }).text, "Dear Acme");
+  assert.strictEqual(T.findCover(list, { url: "https://www.jobs.example.com/globex/9?utm_source=x" }).text, "Dear Globex");
+  assert.strictEqual(T.findCover(list, { company: "Initech", role: "SDE", url: "https://jobs.example.com/initech/3" }), null);
+});
+test("regenerating replaces that job's letter, and the list stays small", () => {
+  let list = T.putCover([], { company: "Acme", role: "SDE", text: "one" });
+  list = T.putCover(list, { company: "Acme", role: "SDE", text: "two" });
+  assert.strictEqual(list.length, 1); assert.strictEqual(list[0].text, "two");
+  for (let i = 0; i < 30; i++) list = T.putCover(list, { company: "C" + i, role: "r", text: "x" });
+  assert.strictEqual(list.length, 20);
+});
+test("the cover letter prompt is small and asks for a small reply (free-tier friendly)", async () => {
+  const ai = new AIService({}); let seen = null;
+  ai._callWithFallback = async (prompt, o) => { seen = { prompt, o }; return "Dear Hiring Team,\n\nHello.\n\nSincerely,\nAlex"; };
+  const bullets = Array.from({ length: 8 }, (_, i) => `Did task number ${i} with Java and Docker for the team`);
+  const profile = { name: "Alex", summary: "x".repeat(900), skills: [{ category: "A", items: "Java, Docker, ".repeat(80) }],
+    experience: [1, 2, 3, 4].map(n => ({ role: "Eng" + n, company: "Co" + n, bullets })), projects: [1, 2, 3].map(n => ({ title: "P" + n, bullets })) };
+  const out = await ai.generateCoverLetter("We need Java and Docker. ".repeat(400), profile, "SDE", "Acme");
+  assert.ok(/Dear Hiring Team/.test(out)); assert.ok(seen.o.maxTokens <= 700, "reply budget"); assert.strictEqual(seen.o.json, false);
+  assert.ok(seen.prompt.length < 4500, "prompt chars: " + seen.prompt.length);
+  assert.ok(!/Co4/.test(seen.prompt), "at most 3 jobs"); assert.ok(!/"P3"/.test(seen.prompt), "at most 2 projects");
+});
+
 const imp = load(["profile-defaults.js", "autofill-data.js", "resume-import.js"], { chrome: {} });
 const heuristic = vm.runInContext("ResumeImport._heuristic", imp);
 const sample = c => `Alex Sample\n${c} | alex@example.com | +91 98765 43210\nEXPERIENCE\nEngineer Jan. 2022 -- Present\nExample Corp, Pune\n- Built things\nEDUCATION\nExample University\nB.Tech in CS Aug. 2018 -- May 2022\nSKILLS\nLanguages: Java`;
@@ -177,5 +264,4 @@ test("City, Country form works", () => {
 });
 test("no location in the header leaves city empty", () => assert.strictEqual(heuristic(sample("github.com/alexsample")).personal.city, ""));
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+runAll();

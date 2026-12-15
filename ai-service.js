@@ -51,6 +51,23 @@ const QUICK_IF = [[/^(angular|vue)$/i, /react|javascript|typescript/i], [/^(spri
   [/^typescript$/i, /javascript/i], [/^(postgresql|mysql|mongodb|redis|sql|nosql|dynamodb|elasticsearch)$/i, /sql|mongo|database|dbms/i], [/^(express|express\.js|node\.js)$/i, /javascript|node/i]];
 const isQuick = (term, have) => QUICK.has(String(term).toLowerCase()) || QUICK_IF.some(([a, b]) => a.test(term) && b.test(have || ""));
 
+// Which kind of work a keyword belongs to. A keyword is only worked into a bullet or project that already
+// shows work of the same kind (the "anchor"), so it reads naturally and never lands somewhere unrelated.
+const FAMILIES = [
+  { terms: ["docker", "kubernetes", "k8s", "aws", "gcp", "azure", "ec2", "s3", "lambda", "terraform", "ansible", "jenkins", "ci/cd", "github actions", "gitlab", "helm", "serverless", "devops", "nginx", "linux"],
+    cue: /\b(deploy\w*|container\w*|pipeline\w*|infrastructure|cloud|hosting|ci\b)/i },
+  { terms: ["kafka", "rabbitmq", "sqs", "sns", "activemq", "pub/sub", "pubsub", "celery", "event-driven"], cue: /\b(queue\w*|events?|stream\w*|messag\w*|async\w*|notification\w*)/i },
+  { terms: ["sql", "postgresql", "mysql", "mongodb", "redis", "dynamodb", "cassandra", "elasticsearch", "nosql", "snowflake", "sqlite", "oracle"], cue: /\b(database\w*|quer(?:y|ies)|schema\w*|storage|indexing|data model\w*)/i },
+  { terms: ["react", "react.js", "angular", "vue", "next.js", "redux", "html", "css", "tailwind css", "typescript", "javascript", "jquery", "sass", "webpack"], cue: /\b(ui|components?|front-?end|web app\w*|pages?|interfaces?|responsive|browser)\b/i },
+  { terms: ["node.js", "express", "express.js", "django", "flask", "fastapi", "spring", "spring boot", ".net", "graphql", "grpc", "rest apis", "microservices"], cue: /\b(apis?|endpoints?|services?|servers?|back-?end|microservices?|rest)\b/i },
+  { terms: ["jest", "junit", "pytest", "selenium", "cypress", "playwright", "postman", "mocha", "testng", "test automation", "unit testing", "integration testing", "tdd"], cue: /\b(tests?|testing|qa|coverage|regression|validat\w*)/i },
+  { terms: ["pandas", "numpy", "tensorflow", "pytorch", "scikit-learn", "spark", "hadoop", "airflow", "tableau", "power bi", "etl", "machine learning"], cue: /\b(models?|datasets?|analytics|prediction\w*|dashboards?|etl|reports?)\b/i }
+];
+const familyOf = kw => {
+  const k = String(kw).toLowerCase(), words = k.split(/[^a-z0-9+#.\/]+/).filter(Boolean);
+  return FAMILIES.find(f => f.terms.includes(k) || words.some(w => f.terms.includes(w))) || null;
+};
+
 class AIService {
   constructor(config = {}) {
     this.geminiKeys = (config.geminiKeys || []).filter(Boolean);
@@ -208,10 +225,11 @@ Return ONLY JSON: {"requirements":[{"term":"...","status":"matched|related|missi
 
   // ---------- 2. Tailoring ----------
   // addKeywords: JD gap keywords the user chose to add (skills + summary).
-  async tailorResume(jobText, base, role = "", company = "", addKeywords = []) {
+  async tailorResume(jobText, base, role = "", company = "", addKeywords = [], opts = {}) {
     const analysis = this.analyzeJobFit(jobText, base);
     analysis.add = [...new Set((addKeywords || []).map(k => String(k || "").trim()).filter(k => k && k.length <= 40))].slice(0, 40);
     analysis.add.forEach(k => { if (!analysis.matched.includes(k) && !analysis.missing.includes(k)) analysis.missing.push(k); });
+    analysis.weave = { mode: opts.mode, status: opts.status || {} };   // which chosen keywords may be worked into bullets (see _weave)
     if (!this.hasKey) { analysis.aiNote = "no-key"; return this.generateHeuristicTailoring(base, analysis); }
 
     const ctx = {
@@ -495,7 +513,65 @@ ${JSON.stringify({
     if (Array.isArray(out.projects)) out.projects = out.projects.map((p, i) => ({ p, i })).sort((a, b) => score(b.p) - score(a.p) || a.i - b.i).map(x => x.p);
   }
 
+  // Work chosen keywords into the experience bullets and project tech stacks where the same kind of work is
+  // already described. "Safe" only uses keywords the resume already backs; "All" uses every chosen keyword.
+  // Nothing is invented: the keyword is joined to a technology the bullet already names ("AWS" -> "AWS and Docker"),
+  // or, in All mode only, added as "using X" to a bullet about the same kind of work.
+  _weave(out, analysis, opts = {}) {
+    out.placements = [];
+    const mode = opts.mode === "all" ? "all" : "safe", status = opts.status || {};
+    const want = (analysis.add || []).filter(k => (mode === "all" || status[k] === "related") && familyOf(k));
+    if (!want.length) return;
+    const MAX_TOTAL = 8, MAX_PER_ENTRY = 2, LINE = 118;
+    const entries = [
+      ...(out.experience || []).map((e, i) => ({ e, kind: "experience", label: e.company || e.role || "experience " + (i + 1) })),
+      ...(out.projects || []).map((p, i) => ({ e: p, kind: "project", label: p.title || "project " + (i + 1) }))
+    ];
+    const plain = b => String(b || "").replace(/\*\*/g, "");
+    const everywhere = k => entries.some(({ e }) => termRe(k).test([e.techStack, ...(e.bullets || [])].map(plain).join(" ")));
+    const perEntry = new Map(), touched = new Set();
+    let total = 0;
+    for (const k of want) {
+      if (total >= MAX_TOTAL) break;
+      if (everywhere(k)) continue;
+      const fam = familyOf(k);
+      let best = null;
+      entries.forEach(({ e, kind, label }, ei) => {
+        if ((perEntry.get(ei) || 0) >= MAX_PER_ENTRY) return;
+        (e.bullets || []).forEach((raw, bi) => {
+          const text = plain(raw);
+          if (touched.has(ei + ":" + bi)) return;
+          const anchor = fam.terms.find(t => t.toLowerCase() !== k.toLowerCase() && termRe(t).test(text));
+          const cue = mode === "all" && fam.cue.test(text) && !/\busing\b/i.test(text);
+          if (!anchor && !cue) return;
+          const score = anchor ? 3 : 1;
+          if (!best || score > best.score) best = { ei, bi, anchor, score, kind, label, text };
+        });
+      });
+      if (!best) continue;
+      const { ei, bi, anchor, text } = best;
+      let next;
+      if (anchor) {
+        const m = termRe(anchor).exec(text), at = m.index + m[1].length, after = text.slice(at + anchor.length);
+        const shown = m[0].slice(m[1].length);   // keep the bullet's own capitalisation (AWS, not aws)
+        next = text.slice(0, at) + shown + (/^\s*(,|and\b|or\b|&)/i.test(after) ? `, ${k}` : ` and ${k}`) + after;
+      } else {
+        next = text.replace(/\s*([.!?])?$/, ` using ${k}$1`);
+      }
+      if (next.length > LINE) continue;   // would wrap to a second printed line
+      entries[ei].e.bullets[bi] = next;
+      touched.add(ei + ":" + bi); perEntry.set(ei, (perEntry.get(ei) || 0) + 1); total++;
+      out.placements.push({ term: k, kind: best.kind, where: best.label, how: anchor ? "next to " + anchor : "using" });
+      // The project's own tech stack line mentions it too when that stack already holds the same kind of tool.
+      if (best.kind === "project" && entries[ei].e.techStack && fam.terms.some(t => termRe(t).test(entries[ei].e.techStack)) && !termRe(k).test(entries[ei].e.techStack)) {
+        const grown = `${entries[ei].e.techStack}, ${k}`;
+        if (grown.length <= 90) entries[ei].e.techStack = grown;
+      }
+    }
+  }
+
   _finish(out, analysis) {
+    this._weave(out, analysis, analysis.weave);
     this._addKeywords(out, analysis);
     const after = this.analyzeJobFit(analysis.jd, out);   // what an ATS would see in the tailored resume
     this._emphasize(out, after);
@@ -548,16 +624,22 @@ ${String(text).slice(0, 14000)}`;
     return Math.round(ms / (365.25 * 24 * 3600e3) * 10) / 10;
   }
 
+  // Kept small on purpose (free tiers count tokens): the few bullets that match the job, a short JD, a small reply budget.
   async generateCoverLetter(jobText, profile, role, company) {
     const yrs = this._years(profile);
-    const ctx = { name: profile.name, summary: profile.summary, skills: profile.skills,
-      experience: (profile.experience || []).map(e => ({ role: e.role, company: e.company, bullets: e.bullets })),
-      projects: (profile.projects || []).map(x => ({ title: x.title, bullets: x.bullets })) };
+    const jd = String(jobText || "");
+    const terms = this.analyzeJobFit(jd, profile).matched || [];
+    const best = (bullets, n) => (bullets || []).map((b, i) => ({ b, i, s: terms.filter(t => termRe(t).test(b)).length }))
+      .sort((x, y) => y.s - x.s || x.i - y.i).slice(0, n).map(x => x.b);
+    const ctx = { name: profile.name, summary: String(profile.summary || "").slice(0, 300),
+      skills: (profile.skills || []).map(k => k.items).join(", ").slice(0, 400),
+      experience: (profile.experience || []).slice(0, 3).map(e => ({ role: e.role, company: e.company, bullets: best(e.bullets, 2) })),
+      projects: (profile.projects || []).slice(0, 2).map(x => ({ title: x.title, bullets: best(x.bullets, 1) })) };
     const prompt = `Write a concise, honest cover letter (3 short paragraphs, under 220 words) for ${profile.name} applying to "${role || "the role"}" at ${company || "the company"}.
 Use ONLY facts in the profile: no invented scale, user counts, teamwork styles, years or skills. ${yrs >= 1.5 ? `Total professional experience is about ${Math.round(yrs)} years.` : 'Do not state any number of years; the candidate is early-career.'} Do not mention methodologies (agile, scrum, etc.) or practices unless written in the profile. Mention 2-3 things from the JD the candidate genuinely matches. No placeholders, no cliches, no dashes. Plain text, start with "Dear Hiring Team,", end with "Sincerely," and the name.
 PROFILE: ${JSON.stringify(ctx)}
-JD: ${this._condenseJd(jobText, 4500)}`;
-    return this._plain((await this._callWithFallback(prompt, { json: false }))).replace(/ ?\n ?/g, "\n");
+JD: ${this._condenseJd(jd, 2500)}`;
+    return this._plain((await this._callWithFallback(prompt, { json: false, maxTokens: 600 }))).replace(/ ?\n ?/g, "\n");
   }
 
   async answerScreeningQuestion(question, jobContext, profile, extra = {}) {

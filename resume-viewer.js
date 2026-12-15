@@ -469,7 +469,8 @@ document.getElementById("btn-use-autofill").addEventListener("click", async () =
     profile.documents.resume = meta;
     await chrome.storage.local.set({ autofillProfile: profile });
 
-    setSaveStatus(`Active for Autofill: ${filename}`);
+    const { autofillOptions } = await chrome.storage.local.get("autofillOptions");
+    setSaveStatus(autofillOptions?.attachFiles ? `Active for Autofill: ${filename}` : `Saved as your resume file: ${filename}. Autofill attaches it only if you turn on "Attach these files" in Documents.`);
     btn.textContent = "Active for Autofill ✓";
     setTimeout(() => { btn.textContent = "Use for Autofill"; }, 2200);
   } catch (e) {

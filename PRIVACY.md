@@ -40,7 +40,7 @@ Each provider handles this data under its own terms. Some free tiers may use you
 The extension also downloads OpenRouter's public list of models when an OpenRouter key is used. No personal data is in that request.
 
 ## What is shared with web pages
-When you click **Autofill**, your saved details (including equal-employment answers and the resume file) are typed into the form on the page you are viewing. Check the site before you click, and review the form before you submit. The extension does not submit forms for you, and it never stores or fills passwords.
+When you click **Autofill**, your saved details (including equal-employment answers) are typed into the form on the page you are viewing. Check the site before you click, and review the form before you submit. Your resume and cover letter files are attached only if you turn on "Attach these files when I click Autofill" in Documents (off by default). The extension does not submit forms for you, and it never stores or fills passwords.
 
 ## Permissions, and why
 | Permission | Why |

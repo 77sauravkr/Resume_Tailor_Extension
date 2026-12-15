@@ -11,11 +11,18 @@ enableSidePanelOnClick();
 
 chrome.runtime.onInstalled.addListener(async details => {
   enableSidePanelOnClick();
-  if (details.reason === "update") {   // older versions could store a portal password: delete it
-    chrome.storage.local.get("autofillProfile").then(({ autofillProfile }) => {
-      if (!autofillProfile?.signup) return;
-      delete autofillProfile.signup;
-      chrome.storage.local.set({ autofillProfile });
+  if (details.reason === "update") {
+    chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "coverLetters"]).then(({ autofillProfile, coverLetterMeta, coverLetters }) => {
+      if (!autofillProfile) return;
+      let changed = false;
+      if (autofillProfile.signup) { delete autofillProfile.signup; changed = true; }   // older versions could store a portal password: delete it
+      // An older version kept one generated letter for every page. Keep it with the job it was written for.
+      if (coverLetterMeta && autofillProfile.coverLetterText && !(coverLetters || []).length) {
+        chrome.storage.local.set({ coverLetters: [{ company: coverLetterMeta.company || "", role: coverLetterMeta.role || "", url: "", text: autofillProfile.coverLetterText, at: coverLetterMeta.at || Date.now() }] });
+        autofillProfile.coverLetterText = ""; changed = true;
+        chrome.storage.local.remove("coverLetterMeta");
+      }
+      if (changed) chrome.storage.local.set({ autofillProfile });
     });
   }
   if (details.reason === "install") {
@@ -72,7 +79,7 @@ const handlers = {
     if (!resume.experience.length && !resume.projects.length && !resume.education.length) {
       return { success: false, error: "Your resume details are empty. Opening setup so you can re-read your resume." };
     }
-    const data = await ai.tailorResume(m.jobText, resume, m.targetRole, m.targetCompany, m.addKeywords || []);
+    const data = await ai.tailorResume(m.jobText, resume, m.targetRole, m.targetCompany, m.addKeywords || [], { mode: m.mode, status: m.gapStatus || {} });
     // Real re-check: does each scanned requirement now appear in the tailored resume text?
     let after = data.atsAfter, before = data.atsBefore, hit = 0, total = 0, skipped = [];
     if (Array.isArray(m.requirements) && m.requirements.length) {
@@ -94,7 +101,7 @@ const handlers = {
       },
       applications: rec.applications, resumeHistory: rec.resumeHistory
     });
-    return { success: true, before, after, hit, total, skipped, added: data.addedKeywords, usedAI: ai.hasKey && !data.aiNote, aiNote: data.aiNote || "" };
+    return { success: true, before, after, hit, total, skipped, added: data.addedKeywords, placed: data.placements || [], usedAI: ai.hasKey && !data.aiNote, aiNote: data.aiNote || "" };
   },
 
   async COVER_LETTER(m) {
@@ -102,8 +109,8 @@ const handlers = {
     if (!ai.hasKey) return { success: false, error: "Add a Gemini or Groq API key in Settings to generate a cover letter." };
     try {
       const text = await ai.generateCoverLetter(m.jobText, resume, m.role, m.company);
-      const next = { ...profile, coverLetterText: text };
-      await chrome.storage.local.set({ autofillProfile: next, coverLetterMeta: { role: m.role, company: m.company, at: Date.now() } });
+      const st = await chrome.storage.local.get("coverLetters");
+      await chrome.storage.local.set({ coverLetters: AegisTracker.putCover(st.coverLetters || [], { company: m.company, role: m.role, url: m.url, text }) });
       return { success: true, text };
     } catch (e) {
       return { success: false, error: e.message };

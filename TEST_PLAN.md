@@ -30,7 +30,7 @@ Folder: auto-job-resume-tailor-public (Chrome MV3, no build). Load unpacked at c
    - Expect: company, title, match % ring, Keywords row (matched / to add). If not detected: "Edit job details" -> paste JD -> Save.
 4. Tailor Resume (below the keyword chips) -> new tab "Resume for <company>": 1 page, JD keywords bold, no new skills/claims vs original. Download PDF -> print dialog, Save as PDF, 1 page, no headers.
 5. Generate Cover Letter: plain text, only facts from resume; Copy works.
-6. Autofill on a real application form (Greenhouse/Lever/Ashby/Workday): Completion % + Required/Optional list in the panel; click an item -> field highlights. Resume file input gets the uploaded resume. Cover letter textarea gets the letter.
+6. Autofill on a real application form (Greenhouse/Lever/Ashby/Workday): Completion % + Required/Optional list in the panel; click an item -> field highlights. Resume file input stays EMPTY by default (the user uploads it); it is attached only when Documents -> "Attach these files" is on. The cover letter textarea gets only the letter written for this job.
 7. Regressions to look for: console errors in panel/editor/service worker; panel shows "No job detected" on a normal job page; "resume data is empty" after import; AI result missing skills or bullets.
 
 ## Known limits

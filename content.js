@@ -312,12 +312,15 @@
     return AegisAutofillData.isTrustedFrame(window.location.hostname, topHost);
   }
 
-  async function autofillApplicationForm(jobContextOverride = "") {
+  // extra.coverLetterText: the cover letter written for THIS job (never an older job's letter).
+  async function autofillApplicationForm(jobContextOverride = "", extra = {}) {
     if (!frameAllowed()) return { filled: 0, total: 0, required: 0, requiredFilled: 0, percent: 100, items: [] };
-    const store = await chrome.storage.local.get(["autofillProfile"]);
+    const store = await chrome.storage.local.get(["autofillProfile", "autofillOptions"]);
     const profile = AegisAutofillData.normalize(store.autofillProfile);
+    profile.coverLetterText = extra?.coverLetterText || profile.coverLetterText || "";
     const jobContext = jobContextOverride || (window === window.top ? extractJobDetails().jobText : "");
     return AegisAutofill.run(profile, {
+      attachFiles: !!store.autofillOptions?.attachFiles,
       answer: (question, meta = {}) => chrome.runtime.sendMessage({
         action: "ANSWER_QUESTION",
         question,
@@ -342,7 +345,7 @@
       return false;
     }
     if (req.action === "EXECUTE_AUTOFILL") {
-      autofillApplicationForm(req.jobContext || "")
+      autofillApplicationForm(req.jobContext || "", { coverLetterText: req.coverLetterText || "" })
         .then(res => sendResponse({ success: true, ...res }))
         .catch(e => sendResponse({ success: false, error: e.message }));
       return true;

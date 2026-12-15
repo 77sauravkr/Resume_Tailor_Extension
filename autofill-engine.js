@@ -583,6 +583,8 @@
       if (type === "password") continue;   // passwords are never read or filled
 
       if (type === "file") {
+        // Files are attached only when the user turned that on in Documents (off by default: they upload by hand).
+        if (!opts.attachFiles) continue;
         const d = describe(el);
         const kind = /cover/.test(d.sig) ? "coverLetter" : /resume|cv\b|curriculum/.test(d.sig) ? "resume" : null;
         if (!kind) continue;

@@ -56,7 +56,7 @@ const SECTIONS = [
     ["source", "How did you hear about us", { w: 3 }],
     ["notes", "Anything else we should know", { area: 1, w: 6 }]
   ] }] },
-  { id: "documents", title: "Documents", hint: "Your resume is attached to resume upload fields. PDF or DOCX, stored in IndexedDB.", blocks: [{ documents: true }] },
+  { id: "documents", title: "Documents", hint: "Files that can be attached to upload fields (only if you turn on the switch below). PDF or DOCX, stored in IndexedDB.", blocks: [{ documents: true }] },
   { id: "settings", title: "Settings", hint: "AI key for resume extraction, tailoring and cover letters. Stored only in this browser.", blocks: [{ settings: true }], noSave: true }
 ];
 
@@ -198,7 +198,14 @@ async function reimportStored() {
 }
 
 function documentsBlock() {
-  const wrap = h("div", {}, importCard(), h("div", { class: "sub-h", text: "Files used for upload fields" }));
+  const attach = h("input", { type: "checkbox" });
+  chrome.storage.local.get("autofillOptions").then(({ autofillOptions }) => { attach.checked = !!autofillOptions?.attachFiles; });
+  attach.onchange = async () => {
+    const { autofillOptions } = await chrome.storage.local.get("autofillOptions");
+    await chrome.storage.local.set({ autofillOptions: { ...(autofillOptions || {}), attachFiles: attach.checked } });
+  };
+  const attachRow = h("label", { class: "attach-row" }, attach, h("span", {}, h("b", { text: "Attach these files when I click Autofill" }), h("br"), h("span", { class: "muted", text: "Off by default: Autofill fills the text fields and you upload your resume yourself. Turn on to also attach the files below to upload fields." })));
+  const wrap = h("div", {}, importCard(), attachRow, h("div", { class: "sub-h", text: "Files used for upload fields" }));
   [["resume", "Resume"], ["coverLetter", "Cover letter"]].forEach(([key, title]) => {
     const name = h("span", { text: state.documents[key]?.name || "Not uploaded" });
     const input = h("input", { type: "file", accept: ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document", hidden: true });

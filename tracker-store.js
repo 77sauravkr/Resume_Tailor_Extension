@@ -86,6 +86,14 @@
     return { applications, app, existed: false };
   }
 
+  // Cover letters are kept per job, so a letter written for one company is never shown or pasted for another.
+  const MAX_COVERS = 20;
+  function putCover(list, { company, role, url, text, now = Date.now() }) {
+    const rest = (list || []).filter(c => c !== findByJob(list || [], { company, role, url }));
+    return [{ company: clean(company), role: clean(role), url: url || "", text: String(text || ""), at: now }, ...rest].slice(0, MAX_COVERS);
+  }
+  const findCover = (list, job) => findByJob(list || [], job);
+
   // Numbers for the Stats tab. Weeks start on Monday.
   const weekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
   function stats(applications, now = Date.now(), weeks = 8) {
@@ -129,7 +137,7 @@
   const removeApplication = (applications, id) => applications.filter(a => a.id !== id);
   const removeHistory = (history, id) => history.filter(h => h.id !== id);
 
-  const api = { STATUSES, MAX_HISTORY, HARD_LIMIT, FOLLOW_UP_DAYS, jobKey, recordTailored, setStatus, setFollowUp, followUpDue, dueCount, findByJob, applyToJob, weekStart, stats, toCsv, makeBase, removeBase, removeApplication, removeHistory };
+  const api = { STATUSES, MAX_HISTORY, HARD_LIMIT, FOLLOW_UP_DAYS, jobKey, recordTailored, setStatus, setFollowUp, followUpDue, dueCount, findByJob, putCover, findCover, applyToJob, weekStart, stats, toCsv, makeBase, removeBase, removeApplication, removeHistory };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.AegisTracker = api;
 })(typeof self !== "undefined" ? self : this);

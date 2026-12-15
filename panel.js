@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 let job = { role: "", company: "", text: "", url: "" };
-let apps = [], bases = [], baseId = "";
+let apps = [], bases = [], baseId = "", covers = [];
 let manualJob = null;           // user-edited job overrides detection for the current tab
 let currentTab = null;
 let lastLoadedUrl = "";
@@ -104,7 +104,8 @@ $("base-select").onchange = async () => {
 
 // ---------- Profile / rows ----------
 async function loadProfile() {
-  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications", "baseResumes", "selectedBaseId"]);
+  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications", "baseResumes", "selectedBaseId", "coverLetters"]);
+  covers = s.coverLetters || [];
   setTracker(s.applications || []);
   bases = s.baseResumes || [];
   baseId = bases.some(b => b.id === s.selectedBaseId) ? s.selectedBaseId : "";
@@ -114,12 +115,18 @@ async function loadProfile() {
   profile = AegisAutofillData.normalize(s.autofillProfile);
   $("setup-banner").hidden = !AegisAutofillData.isEmpty(profile);
   $("resume-name").textContent = profile.documents.resume?.name || (AegisAutofillData.isEmpty(profile) ? "No resume uploaded" : "Using your saved profile");
-  const meta = s.coverLetterMeta;
-  const has = !!profile.coverLetterText;
-  $("cover-name").textContent = has ? `Generated${meta?.company ? " for " + meta.company : ""}` : "Not generated";
-  $("cover-text").hidden = !has;
-  $("cover-actions").hidden = !has;
-  if (has) $("cover-text").value = profile.coverLetterText;
+  renderCover();
+}
+
+// The cover letter belongs to one job. A letter written for another company is never shown or pasted here.
+const coverForJob = () => AegisTracker.findCover(covers, { company: job.company, role: job.role, url: job.url });
+function renderCover() {
+  const c = coverForJob();
+  $("cover-name").textContent = c ? `Written for ${c.company || "this job"}` : "Not generated for this job";
+  $("cover-text").hidden = !c; $("cover-actions").hidden = !c;
+  if (c && $("cover-text").value !== c.text) $("cover-text").value = c.text;
+  if (!c) $("cover-text").value = "";
+  $("btn-cover").textContent = c ? "Regenerate Cover Letter" : "Generate Cover Letter";
 }
 
 // ---------- Job ----------
@@ -170,6 +177,7 @@ function renderJob() {
   $("job-host").textContent = host || "No page";
   $("jd-box").open = job.text.length < 60;   // nothing detected: show the box so it can be pasted
   refreshJobStatus();
+  renderCover();
   renderMatch();
 }
 
@@ -180,7 +188,7 @@ function readJobInputs() {
 
 let matchTimer;
 for (const id of ["in-role", "in-company", "in-jd"]) {
-  $(id).addEventListener("input", () => { readJobInputs(); refreshJobStatus(); clearTimeout(matchTimer); matchTimer = setTimeout(renderMatch, 3000); });
+  $(id).addEventListener("input", () => { readJobInputs(); refreshJobStatus(); renderCover(); clearTimeout(matchTimer); matchTimer = setTimeout(renderMatch, 3000); });
 }
 $("btn-rescan").onclick = () => { manualJob = null; loadJob(true); };
 
@@ -314,7 +322,7 @@ $("completion-body").addEventListener("click", async e => {
 });
 $("completion-toggle").onclick = () => { $("completion-body").hidden = !$("completion-body").hidden; };
 
-async function runAutofillAcrossFrames(tabId, jobContext) {
+async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") {
   // Never run in ad/tracker iframes: pick the trusted frames first, then run only there.
   let frameIds;
   try {
@@ -327,8 +335,8 @@ async function runAutofillAcrossFrames(tabId, jobContext) {
 
   const runInFrames = () => chrome.scripting.executeScript({
     target: { tabId, frameIds },
-    func: ctx => (typeof window.__aegisRunAutofill === "function" ? window.__aegisRunAutofill(ctx) : { __missing: true }),
-    args: [jobContext || ""]
+    func: (ctx, extra) => (typeof window.__aegisRunAutofill === "function" ? window.__aegisRunAutofill(ctx, extra) : { __missing: true }),
+    args: [jobContext || "", { coverLetterText }]
   });
 
   let results;
@@ -376,7 +384,7 @@ $("btn-autofill").onclick = async () => {
   const btn = $("btn-autofill");
   btn.disabled = true; btn.textContent = "Filling…";
   say("");
-  const res = await runAutofillAcrossFrames(tab.id, job.text);
+  const res = await runAutofillAcrossFrames(tab.id, job.text, coverForJob()?.text || "");
   btn.disabled = false; btn.textContent = "Autofill";
   if (!res?.success) { say("Could not reach this page. Reload the tab and try again.", "err"); return; }
   renderCompletion(res);
@@ -403,7 +411,7 @@ $("btn-tailor").onclick = async () => {
   const btn = $("btn-tailor");
   btn.disabled = true; btn.textContent = "Tailoring…";
   const res = await chrome.runtime.sendMessage({
-    action: "TAILOR_RESUME", jobText: job.text, targetRole: job.role, targetCompany: job.company, url: job.url, addKeywords: selectedGaps(), baseId, requirements: scan?.requirements || []
+    action: "TAILOR_RESUME", jobText: job.text, targetRole: job.role, targetCompany: job.company, url: job.url, addKeywords: selectedGaps(), mode: tailorMode(), gapStatus: Object.fromEntries((scan?.gaps || []).map(g => [g.term, g.status])), baseId, requirements: scan?.requirements || []
   });
   btn.disabled = false; btn.textContent = "Tailor Resume";
   if (!res?.success) {
@@ -422,7 +430,7 @@ $("btn-tailor").onclick = async () => {
   const done = document.createElement("b");
   done.textContent = `Done. Your resume${job.company ? " for " + job.company : ""} is ready.`;
   r.replaceChildren(done, document.createTextNode(
-    (res.total ? `${res.hit} of ${res.total} job keywords are on it.` : "") + (res.added?.length ? ` Added: ${res.added.join(", ")}.` : "") + (res.skipped?.length ? ` Not added: ${res.skipped.join(", ")}.` : "") + why));
+    (res.total ? `${res.hit} of ${res.total} job keywords are on it.` : "") + (res.added?.length ? ` Added: ${res.added.join(", ")}.` : "") + (res.placed?.length ? ` Also worked into ${res.placed.map(p => `${p.term} (${p.where})`).join(", ")}.` : "") + (res.skipped?.length ? ` Not added: ${res.skipped.join(", ")}.` : "") + why));
   chrome.runtime.sendMessage({ action: "OPEN_RESUME_VIEWER", mode: "tailored", company: job.company, role: job.role });
 };
 
@@ -432,17 +440,18 @@ $("btn-cover").onclick = async () => {
   if (!job.text || job.text.length < 80) { say("Paste the job description first.", "err"); return; }
   const btn = $("btn-cover");
   btn.disabled = true; btn.textContent = "Writing…";
-  const res = await chrome.runtime.sendMessage({ action: "COVER_LETTER", jobText: job.text, role: job.role, company: job.company, baseId });
-  btn.disabled = false; btn.textContent = "Generate Cover Letter";
+  const res = await chrome.runtime.sendMessage({ action: "COVER_LETTER", jobText: job.text, role: job.role, company: job.company, url: job.url, baseId });
+  btn.disabled = false;
   if (!res?.success) { say(res?.error || "Could not generate.", "err"); return; }
   await loadProfile();
-  say("Cover letter ready. Autofill will use it for cover letter boxes.", "ok");
+  say("Cover letter ready for this job. Autofill will use it for cover letter boxes.", "ok");
 };
 $("cover-text").addEventListener("change", async () => {
-  const s = await chrome.storage.local.get("autofillProfile");
-  const p = AegisAutofillData.normalize(s.autofillProfile);
-  p.coverLetterText = $("cover-text").value;
-  await chrome.storage.local.set({ autofillProfile: p });
+  const c = coverForJob();
+  if (!c) return;
+  const list = (await chrome.storage.local.get("coverLetters")).coverLetters || [];
+  const mine = AegisTracker.findCover(list, c);
+  if (mine) { mine.text = $("cover-text").value; await chrome.storage.local.set({ coverLetters: list }); }
 });
 $("btn-copy-cover").onclick = async () => { await navigator.clipboard.writeText($("cover-text").value); say("Copied.", "ok"); };
 
@@ -475,6 +484,7 @@ const resumeSig = p => JSON.stringify(AegisAutofillData.toResumeProfile(p));
 chrome.storage.onChanged.addListener(async (c, area) => {
   if (area !== "local") return;
   if (c.applications) setTracker(c.applications.newValue || []);
+  if (c.coverLetters) { covers = c.coverLetters.newValue || []; renderCover(); }
   if (c.baseResumes || c.selectedBaseId) { const before = baseId; await loadProfile(); if (before !== baseId) renderMatch(); }
   if (!c.autofillProfile && !c.aiConfig) return;
   const prevSig = resumeSig(profile);

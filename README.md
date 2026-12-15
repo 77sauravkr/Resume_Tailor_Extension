@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-230)
+- [What's new](#whats-new-in-240)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -39,11 +39,11 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Feature | What it does | Needs an API key? |
 |---|---|---|
 | Resume import | Reads your PDF, DOCX or pasted text into an editable profile | No (AI reads unusual layouts better) |
-| Autofill | Fills contact, work, education, skills and preference fields, including many custom dropdowns | No |
+| Autofill | Fills contact, work, education, skills and preference fields, including many custom dropdowns. You upload your resume yourself (file attaching is an optional switch) | No |
 | Keyword match | Shows which job keywords your resume has and which are missing | No |
 | AI scan | Deeper comparison of your resume with the job, on a button click | Yes |
-| Tailor resume | Builds a 1-page resume for the job | No for Skills and Summary, Yes to reword bullets |
-| Cover letter | Writes a short cover letter from your profile and the job | Yes |
+| Tailor resume | Builds a 1-page resume for the job and works chosen skills into matching bullets and projects | No for Skills, Summary and keyword placement, Yes to reword bullets |
+| Cover letter | Writes a short cover letter for this job only, when you click the button | Yes |
 | Screening answers | Suggests answers to application questions | Yes |
 | Export | PDF, `.tex` (Overleaf), and "Use for Autofill" | No |
 | Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes, a follow-up date and its resume. Export to CSV | No |
@@ -51,6 +51,16 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.4.0
+
+- **Skills now go into your experience and projects, not only Skills and Summary.** A chosen keyword is joined to a technology that bullet already names (for example "AWS" becomes "AWS and Docker"), and a project's tech stack line grows when it already holds the same kind of tool. It happens only where the same kind of work is already described; otherwise the keyword stays in Skills and Summary. It works without an AI key too.
+  - **Safe** does this only for skills your resume already backs. **All** does it for every skill you chose (use only what you can honestly discuss).
+  - After tailoring, the panel lists where each keyword was placed, and Compare Changes shows every edit.
+- **Autofill no longer attaches your resume file.** It fills the text fields and you upload your resume yourself. Want the old behaviour? Turn on "Attach these files when I click Autofill" in Documents.
+- **Cover letters belong to one job.** A letter written for one company is never shown or pasted for another. Opening the extension never writes a letter; only the button does.
+- **Cover letters use fewer tokens:** a shorter prompt (only the bullets that match the job), a shorter job text and a smaller reply budget, so free-tier limits last longer.
+- 53 automatic tests run on every push.
 
 ## What's new in 2.3.0
 
