@@ -90,6 +90,24 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .muted.due { color: var(--err); font-weight: 600; }
 select { font: inherit; font-size: 13px; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); }
 
+/* job fit, saved answers */
+#fit-card > .group, #answers-card > .group { margin-top: 0; }
+#fit-list { margin: 8px 0; }
+.fit { border-top: 1px solid var(--line); }
+.fit summary { display: flex; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; font-size: 13px; }
+.fit summary::-webkit-details-marker { display: none; }
+.fit summary::before { content: "i"; flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--bg); color: var(--muted); }
+.fit.warn summary::before { content: "!"; background: #fff4d6; color: #5c4400; }
+.fit.ok summary::before { content: "✓"; background: var(--accent-soft); color: var(--accent); }
+.fit blockquote, .ans small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.fit blockquote { margin: 0 0 8px 26px; padding-left: 8px; border-left: 2px solid var(--line); }
+.ans { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; font-weight: 400; color: var(--ink); }
+.ans input { width: auto; margin: 3px 0 0; flex: none; }
+.ans > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ans b, .ans small { display: block; }
+.ans-acts { display: flex; gap: 8px; margin-top: 8px; }
+.ans-acts button { flex: 1; min-height: 36px; margin: 0; }
+
 /* AI key meter */
 .meter { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 0 0 8px; font-size: 11px; }
 .meter span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); }

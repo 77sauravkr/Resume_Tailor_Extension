@@ -1,6 +1,6 @@
 # Privacy Policy: Auto Job Resume Tailor
 
-Last updated: 1 December 2026
+Last updated: 20 December 2026
 
 This extension has no server of its own, no analytics, no ads and no accounts. The developer receives none of your data.
 
@@ -13,6 +13,8 @@ Everything below is stored in your browser (`chrome.storage.local`) on your devi
 - The latest tailored resume, cover letter, recent match results and saved answers to application questions.
 - Your application tracker (company, job title, link, status, follow-up date, notes), your recent tailored resumes, and any base resumes you save, so you can reopen them. You can delete any of them on the Applications page.
 - "Export CSV" creates a file on your own computer. Nothing is uploaded.
+- Answers you chose to keep with "Save my answers from this page" (question, answer and, for some, the company). The page's answers are read only when you click that button, and stored only when you click **Save selected**. You can edit or delete them under Saved answers.
+- "Download backup" creates a file on your own computer with everything above except API keys and usage counts. It is not encrypted and includes personal details. Nothing is uploaded.
 - Daily AI usage counts (requests and tokens per model), limits reported by the providers and recent fallbacks, so the panel can show them. They hold no resume or job text.
 
 This storage is **not encrypted** by the extension. Anyone with access to your browser profile could read it.
@@ -30,7 +32,7 @@ Nothing is sent to an AI provider unless you add an API key. When you do, text g
 | Clicking **Check OpenRouter count** in Usage and limits | Only your OpenRouter key, to read your free-model request counter |
 | Clicking **Improve wording with AI** in the Bullet check | Up to 8 weak bullets, your skills and a short part of the job description |
 | Generating a cover letter | Your name, summary, skills, work history and projects, plus the job description |
-| Autofill, for open-ended questions with no saved answer | Your name, summary, skills, work history, projects, notice period, expected salary, city and country, plus the question and job description |
+| Autofill, for open-ended questions with no saved answer (a saved answer is used on your device and no request is made) | Your name, summary, skills, work history, projects, notice period, expected salary, city and country, plus the question and job description |
 
 Your API keys and equal-employment answers are never included in AI requests. Identity and banking questions are not sent to AI.
 

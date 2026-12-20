@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auto Job Resume Tailor",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "Upload your resume once. Autofill job applications in one click and get a 1-page resume tailored to every job description.",
   "icons": {
     "16": "icons/icon16.png",
@@ -33,6 +33,7 @@
       "js": [
         "autofill-data.js",
         "autofill-engine.js",
+        "answer-bank.js",
         "tracker-store.js",
         "content.js",
         "save-button.js"

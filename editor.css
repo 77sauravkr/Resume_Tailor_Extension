@@ -1,5 +1,6 @@
 :root { --bg:#f7f7f5; --surface:#fff; --ink:#16181a; --muted:#6b7076; --line:#e8e8e4; --accent:#1f6f54; --accent-soft:#eaf3ef; --r:10px; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 body {
   font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif;
   color: #1a1a1a; background: var(--bg);
@@ -47,6 +48,8 @@ button.primary { background: var(--accent); color: #fff; border: 0; border-radiu
 button.primary:hover { filter: brightness(1.08); }
 .secondary { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; }
 #status { color: #15803d; font-size: 13px; }
+
+.btns { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* setup wizard */
 .steps { display: flex; gap: 6px; padding: 24px 36px 0; flex-wrap: wrap; }

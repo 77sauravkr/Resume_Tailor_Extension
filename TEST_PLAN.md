@@ -33,5 +33,9 @@ Folder: auto-job-resume-tailor-public (Chrome MV3, no build). Load unpacked at c
 6. Autofill on a real application form (Greenhouse/Lever/Ashby/Workday): Completion % + Required/Optional list in the panel; click an item -> field highlights. Resume file input stays EMPTY by default (the user uploads it); it is attached only when Documents -> "Attach these files" is on. The cover letter textarea gets only the letter written for this job.
 7. Regressions to look for: console errors in panel/editor/service worker; panel shows "No job detected" on a normal job page; "resume data is empty" after import; AI result missing skills or bullets.
 
+8. Backup: Settings page -> Backup -> Download. Open the file in a text editor: your API key must not be in it. In a second Chrome profile, install, choose "Restore from a backup file" on the first setup page, then check Applications, Saved answers and the resume file.
+9. Saved answers: on a real form answer 2-3 questions, click "Save my answers from this page", save. Open another company's form, Autofill: same questions are filled, "why this company" is only shown in the panel.
+10. Before you apply: open 4-5 real job posts and compare each line with the sentence it opens to.
+
 ## Known limits
 Autofill runs in the page, its subdomains and known job-system iframes only (ATS_HOSTS in autofill-data.js). Identity fields (SSN, Aadhaar, PAN, date of birth, bank) are never sent to AI. Legacy .doc is not parsed; use .docx or PDF. Workday custom widgets are not verified. Country code/city/state/country are not in most resumes: fill once in Personal.

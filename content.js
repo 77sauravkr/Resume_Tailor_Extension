@@ -24,6 +24,12 @@
     return "";
   }
 
+  // An element that is not on the page has no layout, so its text runs together ("SQL.Hybrid"): add the line breaks ourselves.
+  function addBreaks(box) {
+    box.querySelectorAll("p, li, h1, h2, h3, h4, h5, div, br, label, tr").forEach(el => (el.tagName === "BR" ? el.after("\n") : el.append("\n")));
+    return box;
+  }
+
   function readJsonLdJob() {
     for (const sc of document.querySelectorAll('script[type="application/ld+json"]')) {
       try {
@@ -33,6 +39,7 @@
         if (jp) {
           const tmp = document.createElement("div");
           tmp.innerHTML = String(jp.description || "");
+          addBreaks(tmp);
           return {
             role: String(jp.title || "").trim(),
             company: String(jp.hiringOrganization?.name || "").trim(),
@@ -284,13 +291,12 @@
       if (mainEl) {
         const clone = mainEl.cloneNode(true);
         clone.querySelectorAll("nav, header, footer, script, style, noscript, svg, button").forEach(el => el.remove());
-        // a detached clone has no layout, so innerText glues blocks together ("roleBuild"): add the breaks ourselves
-        clone.querySelectorAll("p, li, h1, h2, h3, h4, h5, div, br, label, tr").forEach(el => el.append(" "));
+        addBreaks(clone);
         text = clone.innerText || "";
       }
     }
 
-    const cleanedText = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 12000);
+    const cleanedText = text.replace(/[ \t]+/g, " ").replace(/\n[ \n]*\n/g, "\n\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 12000);
     cachedJobData = {
       company: company || "Target Employer",
       role: role || "Software Engineer",
@@ -315,11 +321,13 @@
   // extra.coverLetterText: the cover letter written for THIS job (never an older job's letter).
   async function autofillApplicationForm(jobContextOverride = "", extra = {}) {
     if (!frameAllowed()) return { filled: 0, total: 0, required: 0, requiredFilled: 0, percent: 100, items: [] };
-    const store = await chrome.storage.local.get(["autofillProfile", "autofillOptions"]);
+    const store = await chrome.storage.local.get(["autofillProfile", "autofillOptions", "answerBank"]);
     const profile = AegisAutofillData.normalize(store.autofillProfile);
     profile.coverLetterText = extra?.coverLetterText || profile.coverLetterText || "";
     const jobContext = jobContextOverride || (window === window.top ? extractJobDetails().jobText : "");
+    const company = extra?.company || (window === window.top ? extractJobDetails().company : "");
     return AegisAutofill.run(profile, {
+      saved: question => AegisAnswers.find(store.answerBank || [], question, company),   // the user's own saved answers come before AI
       attachFiles: !!store.autofillOptions?.attachFiles,
       answer: (question, meta = {}) => chrome.runtime.sendMessage({
         action: "ANSWER_QUESTION",
@@ -335,6 +343,7 @@
   }
 
   window.__aegisRunAutofill = autofillApplicationForm;
+  window.__aegisReadAnswers = () => (frameAllowed() ? AegisAutofill.readAnswers() : []);
   window.__aegisExtractJob = extractJobDetails;   // used by save-button.js
   window.__aegisJsonLd = readJsonLdJob;
   window.__aegisLocateField = id => AegisAutofill.locate(id);
@@ -347,7 +356,7 @@
       return false;
     }
     if (req.action === "EXECUTE_AUTOFILL") {
-      autofillApplicationForm(req.jobContext || "", { coverLetterText: req.coverLetterText || "" })
+      autofillApplicationForm(req.jobContext || "", { coverLetterText: req.coverLetterText || "", company: req.company || "" })
         .then(res => sendResponse({ success: true, ...res }))
         .catch(e => sendResponse({ success: false, error: e.message }));
       return true;

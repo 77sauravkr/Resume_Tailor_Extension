@@ -32,7 +32,7 @@ function rawSend(tabId, msg, opts = undefined) {
 async function ensureContentScripts(tabId, allFrames = false, frameId = undefined) {
   const target = frameId !== undefined ? { tabId, frameIds: [frameId] } : { tabId, allFrames };
   try {
-    await chrome.scripting.executeScript({ target, files: ["autofill-data.js", "autofill-engine.js", "content.js"] });
+    await chrome.scripting.executeScript({ target, files: ["autofill-data.js", "autofill-engine.js", "answer-bank.js", "content.js"] });
     await chrome.scripting.insertCSS({ target, files: ["content.css"] });
     return true;
   } catch (e) {
@@ -252,6 +252,7 @@ async function loadJob(force = false) {
   const nextUrl = currentTab?.url || "";
   if (nextUrl !== lastLoadedUrl) {
     $("completion").hidden = true;
+    closeAnswers();
     say("");
     lastLoadedUrl = nextUrl;
   }
@@ -314,7 +315,20 @@ function setScores(before) {
 
 $("btn-ai-scan").onclick = () => runScan(true);
 
+// ---------- Before you apply: years, visa, work mode and notice period found in the job text ----------
+function renderFit() {
+  const years = profile.work.some(w => w.start) ? Number(AegisAutofillData.yearsOfExperience(profile.work)) : null;
+  const found = AegisAutofillData.isEmpty(profile) || job.text.length < 60 ? [] : AegisFit.check(job.text, { profile, totalYears: years });
+  $("fit-card").hidden = !found.length;
+  $("fit-list").replaceChildren(...found.map(f => {
+    const d = tag("details", "fit " + f.level);
+    d.append(tag("summary", "", f.text), tag("blockquote", "", f.quote));
+    return d;
+  }));
+}
+
 function renderMatch() {
+  renderFit();
   $("tailor-result").hidden = true;
   $("btn-ai-scan").hidden = true;
   $("jd-count").textContent = job.text ? `(${job.text.length} characters)` : "";
@@ -435,22 +449,18 @@ $("completion-body").addEventListener("click", async e => {
 });
 $("completion-toggle").onclick = () => { $("completion-body").hidden = !$("completion-body").hidden; };
 
-async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") {
-  // Never run in ad/tracker iframes: pick the trusted frames first, then run only there.
-  let frameIds;
-  try {
-    const frames = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: () => location.hostname });
-    const topHost = frames.find(f => f.frameId === 0)?.result;
-    frameIds = frames.filter(f => f.frameId === 0 || AegisAutofillData.isTrustedFrame(f.result, topHost)).map(f => f.frameId);
-  } catch (e) {
-    return null;
-  }
+// Never run in ad/tracker iframes: pick the trusted frames first, then run only there.
+async function trustedFrames(tabId) {
+  const frames = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: () => location.hostname });
+  const topHost = frames.find(f => f.frameId === 0)?.result;
+  return frames.filter(f => f.frameId === 0 || AegisAutofillData.isTrustedFrame(f.result, topHost)).map(f => f.frameId);
+}
 
-  const runInFrames = () => chrome.scripting.executeScript({
-    target: { tabId, frameIds },
-    func: (ctx, extra) => (typeof window.__aegisRunAutofill === "function" ? window.__aegisRunAutofill(ctx, extra) : { __missing: true }),
-    args: [jobContext || "", { coverLetterText }]
-  });
+// Runs func in those frames; injects the page scripts first where they are missing (func returns { __missing: true }).
+async function runInTrustedFrames(tabId, func, args = []) {
+  let frameIds;
+  try { frameIds = await trustedFrames(tabId); } catch (e) { return null; }
+  const runInFrames = () => chrome.scripting.executeScript({ target: { tabId, frameIds }, func, args });
 
   let results;
   try {
@@ -466,9 +476,16 @@ async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") 
     results = await runInFrames().catch(() => null);
     if (!results) return null;
   }
+  return results;
+}
 
-  const allItems = [];
-  let filled = 0, total = 0, required = 0, requiredFilled = 0;
+async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") {
+  const results = await runInTrustedFrames(tabId,
+    (ctx, extra) => (typeof window.__aegisRunAutofill === "function" ? window.__aegisRunAutofill(ctx, extra) : { __missing: true }),
+    [jobContext || "", { coverLetterText, company: job.company || "" }]);
+  if (!results) return null;
+  const allItems = [], hints = [];
+  let fromSaved = 0, filled = 0, total = 0, required = 0, requiredFilled = 0;
   for (const r of results) {
     const res = r.result;
     if (!res || res.__missing) continue;
@@ -476,6 +493,8 @@ async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") 
     total += res.total || 0;
     required += res.required || 0;
     requiredFilled += res.requiredFilled || 0;
+    fromSaved += res.fromSaved || 0;
+    hints.push(...(res.hints || []));
     (res.items || []).forEach(it => allItems.push({ ...it, frameId: r.frameId }));
   }
   return {
@@ -485,7 +504,7 @@ async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") 
     required,
     requiredFilled,
     percent: required ? Math.round(100 * requiredFilled / required) : 100,
-    items: allItems
+    items: allItems, fromSaved, hints
   };
 }
 
@@ -501,7 +520,59 @@ $("btn-autofill").onclick = async () => {
   btn.disabled = false; btn.textContent = "Autofill";
   if (!res?.success) { say("Could not reach this page. Reload the tab and try again.", "err"); return; }
   renderCompletion(res);
-  say(`Filled ${res.filled} field(s).`, "ok");
+  renderHints(res.hints);
+  say(`Filled ${res.filled} field(s).` + (res.fromSaved ? ` ${res.fromSaved} from your saved answers.` : ""), "ok");
+};
+
+// ---------- Saved answers ----------
+// Answers written for another company, or for a similar question, are only shown. The user decides.
+function renderHints(hints) {
+  const kids = (hints || []).map(x => {
+    const row = tag("div", "ans"), body = tag("span");
+    body.append(tag("b", "", x.label), tag("small", "", `You answered "${x.q}"${x.company ? ` for ${x.company}` : ""}: ${x.a.length > 160 ? x.a.slice(0, 160) + "…" : x.a}`));
+    const copy = tag("button", "linkish", "Copy");
+    copy.onclick = async () => { await navigator.clipboard.writeText(x.a); copy.textContent = "Copied"; };
+    row.append(body, copy);
+    return row;
+  });
+  $("hint-body").replaceChildren(...(kids.length ? [tag("div", "sec", "Similar answers you saved"), tag("div", "muted", "Not used automatically: they were for another company or a slightly different question."), ...kids] : []));
+}
+
+const readBank = async () => (await chrome.storage.local.get("answerBank")).answerBank || [];
+function closeAnswers() { $("answers-card").hidden = true; $("answers-card").replaceChildren(); }
+
+$("btn-read-answers").onclick = async () => {
+  const tab = await activeTab();
+  if (!tab?.id) return;
+  const company = $("in-company").value.trim();
+  const results = await runInTrustedFrames(tab.id, () => (typeof window.__aegisReadAnswers === "function" ? window.__aegisReadAnswers() : { __missing: true }));
+  if (!results) { say("Could not reach this page. Reload the tab and try again.", "err"); return; }
+  const bank = await readBank();
+  const found = results.flatMap(r => (Array.isArray(r.result) ? r.result : []))
+    .map(x => ({ ...x, company: AegisAnswers.scopeFor(x.q, x.a, company) }))
+    .filter(x => AegisAnswers.find(bank, x.q, company)?.answer !== x.a);
+  if (!found.length) { closeAnswers(); say("No new answers on this page. Answer the form's questions first, then save them here."); return; }
+  say("");
+  const rows = found.map(x => {
+    const box = tag("input"); box.type = "checkbox"; box.checked = true;
+    const body = tag("span");
+    body.append(tag("b", "", x.q), tag("small", "", x.a.length > 160 ? x.a.slice(0, 160) + "…" : x.a), tag("small", "", x.company ? `Only for ${x.company}` : "For any company"));
+    const row = tag("label", "ans"); row.append(box, body);
+    return { row, box, x };
+  });
+  const save = tag("button", "solid small", "Save selected"), cancel = tag("button", "ghost small", "Cancel"), acts = tag("div", "ans-acts");
+  cancel.onclick = closeAnswers;
+  save.onclick = async () => {
+    const pick = rows.filter(r => r.box.checked);
+    if (!pick.length) { closeAnswers(); return; }
+    const answerBank = pick.reduce((b, r) => AegisAnswers.put(b, r.x), await readBank());
+    await chrome.storage.local.set({ answerBank });
+    closeAnswers();
+    say(`Saved ${pick.length} answer${pick.length === 1 ? "" : "s"}. Autofill uses them next time. Edit them in Settings, under Saved answers.`, "ok");
+  };
+  acts.append(save, cancel);
+  $("answers-card").replaceChildren(tag("div", "group", "Answers on this page"), ...rows.map(r => r.row), acts);
+  $("answers-card").hidden = false;
 };
 
 // ---------- Tailor ----------
@@ -603,7 +674,7 @@ chrome.storage.onChanged.addListener(async (c, area) => {
   if (!c.autofillProfile && !c.aiConfig) return;
   const prevSig = resumeSig(profile);
   await loadProfile();
-  if (c.aiConfig || resumeSig(profile) !== prevSig) renderMatch();
+  if (c.aiConfig || resumeSig(profile) !== prevSig) renderMatch(); else renderFit();
 });
 
 (async function init() {

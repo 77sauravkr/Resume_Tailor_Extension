@@ -53,11 +53,13 @@ const SECTIONS = [
   { id: "preferences", title: "Preferences", blocks: [{ grid: "preferences", fields: [
     ["salary", "Expected salary", { w: 3 }], ["currentCtc", "Current salary", { w: 3 }],
     ["noticePeriod", "Notice period", { w: 3 }], ["startDate", "Available start date", { w: 3 }],
-    ["source", "How did you hear about us", { w: 3 }],
+    ["source", "How did you hear about us", { w: 3 }], ["workMode", "Work mode I want", { select: ["Any", "Remote", "Hybrid", "On-site"], w: 3 }],
     ["notes", "Anything else we should know", { area: 1, w: 6 }]
   ] }] },
+  { id: "answers", title: "Saved answers", hint: "Answers Autofill reuses when a form asks the same question. They are used before AI, and work without an API key. Changes here are saved at once.", blocks: [{ answers: true }], noSave: true },
   { id: "documents", title: "Documents", hint: "Files that can be attached to upload fields (only if you turn on the switch below). PDF or DOCX, stored in IndexedDB.", blocks: [{ documents: true }] },
-  { id: "settings", title: "Settings", hint: "AI key for resume extraction, tailoring and cover letters. Stored only in this browser.", blocks: [{ settings: true }], noSave: true }
+  { id: "settings", title: "Settings", hint: "AI key for resume extraction, tailoring and cover letters. Stored only in this browser.", blocks: [{ settings: true }], noSave: true },
+  { id: "backup", title: "Backup", hint: "Your data lives only in this browser. Keep a copy before you remove the extension or change laptops.", blocks: [{ backup: true }], noSave: true }
 ];
 
 const WIZARD = ["import", "personal", "education", "work", "skills", "eeo"];
@@ -374,6 +376,119 @@ function settingsBlock() {
   return wrap;
 }
 
+// ---------- Saved answers ----------
+function answersBlock() {
+  const wrap = h("div");
+  const readBank = async () => (await chrome.storage.local.get("answerBank")).answerBank || [];
+  // Re-read before each change, so an answer saved from the side panel meanwhile is not lost.
+  const change = async fn => { await chrome.storage.local.set({ answerBank: fn(await readBank()) }); setStatus("Saved"); };
+  const card = (e, isNew) => {
+    const item = { q: e.q || "", a: e.a || "", company: e.company || "" };
+    let id = e.id || "";
+    const rm = h("button", { class: "link", text: "Remove" });
+    const body = grid(item, [["q", "Question", { w: 6 }], ["a", "Answer", { area: 1, w: 6 }], ["company", "Only for this company (empty = any company)", { w: 6 }]]);
+    const el = h("div", { class: "card" }, h("div", { class: "card-head" }, h("span", { text: isNew ? "New answer" : "Answer" }), rm), body);
+    rm.onclick = async () => { if (id) await change(b => AegisAnswers.remove(b, id)); el.remove(); };
+    body.addEventListener("change", async () => {
+      if (!item.q.trim() || !item.a.trim()) return;
+      await change(b => { const next = AegisAnswers.put(AegisAnswers.remove(b, id), item); id = next[0].id; return next; });
+    });
+    return el;
+  };
+  const list = h("div"), empty = h("div", { class: "notice", text: "No saved answers yet. Fill a form once, then click \"Save my answers from this page\" in the side panel. You can also add one here." });
+  const add = h("button", { class: "add", text: "+ Add answer" });
+  add.onclick = () => { empty.remove(); const c = card({}, true); list.prepend(c); c.querySelector("input").focus(); };
+  readBank().then(b => { if (b.length) list.append(...b.map(e => card(e))); else list.append(empty); });
+  wrap.append(h("div", { style: "margin-bottom:14px" }, add), list);
+  return wrap;
+}
+
+// ---------- Backup and restore ----------
+async function readDocs() {
+  const docs = [];
+  for (const id of AegisBackup.DOC_IDS) {
+    const d = await AegisDocStore.get(id, state.documents[id]);
+    if (d?.dataUrl) docs.push({ id, ...d });
+  }
+  return docs;
+}
+
+async function downloadBackup() {
+  const store = await chrome.storage.local.get(AegisBackup.KEYS), docs = await readDocs();
+  const file = AegisBackup.build(store, docs, { version: chrome.runtime.getManifest().version });
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
+  h("a", { href: url, download: AegisBackup.fileName() }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return AegisBackup.summary(file.data, file.docs);
+}
+
+// Replaces the listed data only. API keys in this browser are never touched.
+async function applyBackup({ data, docs }) {
+  if (data.autofillProfile) data.autofillProfile = D.normalize(data.autofillProfile);
+  await chrome.storage.local.set(data);   // all or nothing: if it does not fit, nothing has changed yet
+  await chrome.storage.local.remove(AegisBackup.KEYS.filter(k => !(k in data)));
+  for (const id of AegisBackup.DOC_IDS) {
+    const d = docs.find(x => x.id === id);
+    if (d) await AegisDocStore.put(id, d); else await AegisDocStore.remove(id);
+  }
+  state = D.normalize((await chrome.storage.local.get("autofillProfile")).autofillProfile);
+}
+
+function restoreCard() {
+  const box = h("div", { style: "margin-top:12px" });
+  const input = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  const pick = h("button", { class: "secondary", text: "Restore from a backup file" });
+  pick.onclick = () => input.click();
+  input.onchange = async () => {
+    const f = input.files[0];
+    input.value = "";
+    if (!f) return;
+    try {
+      if (f.size > 80 * 1024 * 1024) throw new Error("This file is too large to be a backup.");
+      const b = AegisBackup.parse(await f.text());
+      const now = AegisBackup.summary(await chrome.storage.local.get(AegisBackup.KEYS), await readDocs());
+      const when = new Date(b.exportedAt), what = AegisBackup.summary(b.data, b.docs).join(", ") || "settings only";
+      const go = h("button", { class: "mint", text: now.length ? "Replace my data" : "Restore" });
+      const first = h("button", { class: "secondary", text: "Download current data first" });
+      const cancel = h("button", { class: "secondary", text: "Cancel" });
+      first.onclick = async () => { await downloadBackup(); first.textContent = "Downloaded"; };
+      cancel.onclick = () => box.replaceChildren();
+      go.onclick = async () => {
+        go.disabled = true;
+        try {
+          await applyBackup(b);
+          if (setup) { setup = false; active = "backup"; history.replaceState(null, "", "editor.html"); }
+          render();
+          setStatus("Restored. Add your API keys in Settings if this is a new browser.");
+        } catch (e) {
+          box.replaceChildren(notice(/quota/i.test(e.message) ? "This backup does not fit in the browser's storage. Nothing was changed." : "Could not restore: " + e.message, "err"));
+        }
+      };
+      box.replaceChildren(notice(`Backup${isNaN(when) ? "" : " from " + when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}: ${what}.`),
+        now.length ? notice(`This replaces what is in this browser now: ${now.join(", ")}. It cannot be undone. Your API keys stay as they are.`, "warn") : "",
+        h("div", { class: "btns" }, go, now.length ? first : null, cancel));
+    } catch (e) { box.replaceChildren(notice(e.message, "err")); }
+  };
+  return h("div", {}, pick, input, box);
+}
+
+function backupBlock() {
+  const msg = h("div", { style: "margin-top:12px" });
+  const dl = h("button", { class: "mint", text: "Download backup" });
+  dl.onclick = async () => {
+    dl.disabled = true;
+    try { const s = await downloadBackup(); msg.replaceChildren(notice(`Backup downloaded: ${s.join(", ") || "settings only"}.`)); }
+    catch (e) { msg.replaceChildren(notice("Could not make the backup: " + e.message, "err")); }
+    dl.disabled = false;
+  };
+  return h("div", {},
+    h("div", { class: "sub-h", style: "margin-top:0", text: "Download" }),
+    h("p", { class: "hint", text: "One file with your profile, resume files, applications, tailored resumes, base resumes, cover letters and saved answers. API keys are not included." }), dl, msg,
+    h("p", { class: "hint", style: "margin-top:12px", text: "The file is not encrypted and holds personal details such as your phone number and equal-employment answers. Keep it somewhere private." }),
+    h("div", { class: "sub-h", text: "Restore" }),
+    h("p", { class: "hint", text: "Choose a backup file. You will see what is in it before anything changes." }), restoreCard());
+}
+
 // ---------- Render ----------
 function renderBlock(b) {
   if (b.sub) return h("div", { class: "sub-h", text: b.sub });
@@ -383,6 +498,8 @@ function renderBlock(b) {
   if (b.countries) return countriesBlock();
   if (b.documents) return documentsBlock();
   if (b.settings) return settingsBlock();
+  if (b.answers) return answersBlock();
+  if (b.backup) return backupBlock();
 }
 
 function render() {
@@ -408,7 +525,8 @@ function render() {
 
   const pane = $("#pane");
   if (id === "import") {
-    pane.replaceChildren(h("h2", { text: "Set up your profile" }), h("p", { class: "hint", text: "Import your resume once. You can review and edit everything in the next steps." }), importCard());
+    pane.replaceChildren(h("h2", { text: "Set up your profile" }), h("p", { class: "hint", text: "Import your resume once. You can review and edit everything in the next steps." }), importCard(),
+      h("div", { class: "sub-h", text: "Moving from another browser?" }), restoreCard());
     return;
   }
   const sec = SECTIONS.find(s => s.id === id);

@@ -377,4 +377,95 @@ test("City, Country form works", () => {
 });
 test("no location in the header leaves city empty", () => assert.strictEqual(heuristic(sample("github.com/alexsample")).personal.city, ""));
 
+const Eng = load(["autofill-engine.js"]).AegisAutofill;
+test("years with one skill is told apart from total years", () => {
+  const spec = s => Eng.isSpecificYearsQuestion(s, "yearsExp");
+  for (const s of ["how many years of experience do you have with java?", "years of experience in python", "years of java experience", "how many years of experience do you have working with aws"]) assert.ok(spec(s), s);
+  for (const s of ["total years of experience", "how many years of experience do you have?", "years of professional experience", "how many years of experience do you have in this field"]) assert.ok(!spec(s), s);
+});
+
+// ---- backup file
+const B = require("../backup.js");
+const store = { autofillProfile: { personal: { firstName: "Alex", lastName: "Sample" }, documents: { resume: { name: "a.pdf" }, coverLetter: { name: "c.pdf" } }, work: [{ description: "JavaScript: built a UI\nData: cleaned logs" }] },
+  applications: [{ id: "1", company: "Acme" }], answerBank: [{ id: "x", q: "Relocate?", a: "Yes" }], aiConfig: { geminiKeys: ["AIza-secret"] }, keyCooldown: { "AIza-secret": 1 }, aiUsage: { x: 1 } };
+const pdf = { id: "resume", name: "a.pdf", type: "application/pdf", size: 3, dataUrl: "data:application/pdf;base64,AAAA" };
+test("a backup never holds API keys or key state", () => { const s = JSON.stringify(B.build(store, [pdf])); assert.ok(!/secret|aiConfig|keyCooldown|aiUsage/.test(s)); });
+test("a backup reads back the same data and files", () => {
+  const r = B.parse(JSON.stringify(B.build(store, [pdf], { version: "2.5.0" })));
+  assert.deepStrictEqual(r.data.applications, store.applications); assert.deepStrictEqual(r.data.answerBank, store.answerBank);
+  assert.strictEqual(r.data.autofillProfile.work[0].description, store.autofillProfile.work[0].description);   // text like "JavaScript: ..." survives
+  assert.strictEqual(r.docs.length, 1); assert.strictEqual(r.docs[0].dataUrl, pdf.dataUrl);
+  assert.strictEqual(r.data.autofillProfile.documents.coverLetter, null, "a file that is not in the backup is not named");
+});
+test("wrong, newer and tampered backup files are refused or cleaned", () => {
+  assert.throws(() => B.parse("hello"), /not valid JSON/); assert.throws(() => B.parse('{"a":1}'), /not a backup/);
+  const f = B.build(store); assert.throws(() => B.parse(JSON.stringify({ ...f, format: 2 })), /newer version/);
+  const bad = JSON.parse(JSON.stringify(f)); bad.data.aiConfig = { geminiKeys: ["evil"] }; bad.data.applications = "oops"; bad.docs = [{ id: "resume", dataUrl: "data:text/html;base64,AAAA" }, { id: "other", dataUrl: pdf.dataUrl }];
+  const r = B.parse(JSON.stringify(bad)); assert.ok(!("aiConfig" in r.data)); assert.ok(!("applications" in r.data)); assert.strictEqual(r.docs.length, 0);
+});
+test("every stored key is either backed up or left out on purpose", () => {
+  const leftOut = ["aiConfig", "keyCooldown", "keyCooldownWhy", "aiUsage", "scanCache", "answerCache", "coverLetterMeta"];
+  const used = new Set();
+  for (const f of jsFiles) for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/storage\.local\.get\((\[[^\]]*\]|"[^"]*")/g)) for (const k of m[1].matchAll(/"([^"]+)"/g)) used.add(k[1]);
+  const missing = [...used].filter(k => !B.KEYS.includes(k) && !leftOut.includes(k)); assert.deepStrictEqual(missing, []);
+});
+
+// ---- saved answers
+const A = require("../answer-bank.js");
+test("the same question worded slightly differently finds the saved answer", () => {
+  const b = A.put([], { q: "Are you willing to relocate?", a: "Yes" });
+  assert.strictEqual(A.find(b, "Would you be willing to relocate? *", "Acme").answer, "Yes");
+});
+test("questions that differ in one key word never share an answer", () => {
+  for (const [x, y] of [["How many years of experience do you have with Java?", "How many years of experience do you have with Python?"], ["How many years of experience do you have with Java?", "How many years of experience do you have with JavaScript?"],
+    ["Are you willing to relocate to Pune?", "Are you willing to relocate to Mumbai?"], ["Can you work night shifts?", "Can you work day shifts?"], ["Do you need relocation help?", "Do you not need relocation help?"]])
+    assert.ok(!A.find(A.put([], { q: x, a: "5" }), y, "Acme")?.answer, x + " / " + y);
+});
+test("an answer about one company is never filled for another", () => {
+  const a = "I like the payments work at Acme because it is close to what I have built before, and the team ships often.";
+  const scope = A.scopeFor("Why do you want to work here?", a, "Acme Inc"); assert.strictEqual(scope, "Acme Inc");
+  const b = A.put([], { q: "Why do you want to work here?", a, company: scope });
+  assert.strictEqual(A.find(b, "Why do you want to work here?", "Acme").answer, a);
+  const other = A.find(b, "Why do you want to work here?", "Beta"); assert.ok(!other.answer); assert.strictEqual(other.hint.company, "Acme Inc");
+  assert.ok(!A.find(b, "Why do you want to work here?", "")?.answer);
+});
+test("a job site name is not treated as the employer", () => {
+  assert.strictEqual(A.sameCompany("Greenhouse", "greenhouse"), false);
+  const b = A.put([], { q: "Why do you want to join us?", a: "Because ...", company: A.scopeFor("Why do you want to join us?", "Because ...", "Target Employer") });
+  assert.ok(!A.find(b, "Why do you want to join us?", "Target Employer")?.answer);
+});
+test("saving again corrects the answer instead of adding a copy", () => {
+  let b = A.put([], { q: "Are you willing to relocate?", a: "Yes" }); b = A.put(b, { q: "Are you willing to relocate", a: "No" });
+  assert.strictEqual(b.length, 1); assert.strictEqual(b[0].a, "No");
+  assert.strictEqual(A.put(b, { q: "", a: "x" }).length, 1); assert.strictEqual(A.remove(b, b[0].id).length, 0);
+});
+
+// ---- job fit
+const Fit = require("../job-fit.js");
+const fit = (jd, kind, o = {}) => Fit.check(jd, { totalYears: 2, profile: { eeo: { sponsorship: "Yes" }, preferences: { noticePeriod: "60 days", workMode: "Remote" } }, ...o }).find(x => x.kind === kind);
+test("required years are compared with the work history", () => {
+  assert.strictEqual(fit("You need 5+ years of experience in backend work.", "years").level, "warn");
+  assert.strictEqual(fit("Minimum of two years of experience.", "years").level, "ok");
+  assert.ok(/3-5/.test(fit("3-5 yrs experience with Java. 8+ years of experience preferred.", "years").text));
+  assert.ok(/3\+/.test(fit("Bachelor's with 5 years of experience or Master's with 3 years of experience.", "years").text));
+  assert.ok(!/adds up/.test(fit("5+ years of experience", "years", { totalYears: null }).text));
+});
+test("a company's own age is not a requirement", () => {
+  assert.strictEqual(fit("We have 20 years of experience in banking.", "years"), undefined); assert.strictEqual(fit("A 10 year old company.", "years"), undefined);
+});
+test("visa rules are read, equal-opportunity text is not", () => {
+  assert.strictEqual(fit("We are unable to provide visa sponsorship.", "visa").level, "warn"); assert.strictEqual(fit("Visa sponsorship is available.", "visa").level, "ok");
+  assert.strictEqual(fit("All applicants considered without regard to citizenship.", "citizen"), undefined); assert.ok(fit("US citizens only.", "citizen"));
+});
+test("work mode and notice period are compared with preferences", () => {
+  assert.strictEqual(fit("Hybrid, 3 days a week in Pune.", "mode").level, "warn"); assert.strictEqual(fit("This is a fully remote position.", "mode").level, "ok");
+  assert.strictEqual(fit("Build hybrid cloud platforms with remote teams.", "mode"), undefined); assert.strictEqual(fit("On-site gym and great food.", "mode"), undefined);
+  assert.strictEqual(fit("Immediate joiners only.", "notice").level, "warn"); assert.strictEqual(Fit.days("2 months"), 60); assert.strictEqual(Fit.days("Immediate"), 0);
+});
+test("glued paragraphs do not turn a must into a preference", () => {
+  const y = fit("You need 5+ years of experience in Java.Hybrid role in Pune.Immediate joiners preferred.", "years");
+  assert.ok(!/preferred/.test(y.text) && y.level === "warn", y.text); assert.ok(!/Hybrid/.test(y.quote));
+});
+test("every finding quotes the job text", () => { const jd = "Must have 5+ years of experience.\nHybrid role in Pune."; for (const f of Fit.check(jd, {})) assert.ok(jd.includes(f.quote) && f.quote); });
+
 runAll();

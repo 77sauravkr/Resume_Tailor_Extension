@@ -90,6 +90,13 @@
   // ---------- DOM & Shadow DOM helpers ----------
   const clean = s => String(s || "").replace(/\*/g, " ").replace(/\s+/g, " ").trim();
   const textOf = el => (el ? el.textContent || "" : "");
+  // A label wrapped around a dropdown also contains every option: leave those out of the question text.
+  const labelText = el => {
+    if (!el?.querySelector?.("select, textarea")) return textOf(el);
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll("select, textarea").forEach(x => x.remove());
+    return textOf(copy);
+  };
   const parentOrHost = el => el?.parentElement || el?.getRootNode?.()?.host || null;
 
   function queryAllDeep(rootNode, selector, out = [], seen = new Set()) {
@@ -135,9 +142,9 @@
       const t = by.split(/\s+/).map(id => textOf(findById(el, id))).join(" ");
       if (clean(t)) return t;
     }
-    if (el.labels && el.labels.length) return Array.from(el.labels).map(textOf).join(" ");
+    if (el.labels && el.labels.length) return Array.from(el.labels).map(labelText).join(" ");
     const wrap = el.closest("label");
-    if (wrap) return textOf(wrap);
+    if (wrap) return labelText(wrap);
     let node = parentOrHost(el);
     for (let i = 0; i < 4 && node; i++, node = parentOrHost(node)) {
       const cand = node.querySelector("label, legend, [class*='label' i], [class*='question' i], h3, h4");
@@ -527,10 +534,10 @@
   function isSpecificYearsQuestion(sig, key) {
     if (key !== "yearsExp") return false;
     const m = sig.match(/years?[\s_-]*of[\s_-]*([a-z0-9+#.]+)[\s_-]*experience/) ||
-      sig.match(/years?[\s_-]*of[\s_-]*experience[\s_-]*(?:in|with)[\s_-]*([a-z0-9+#.]+)/);
+      sig.match(/years?[\s_-]*of[\s_-]*experience[\s_-]*(?:(?:do|have)[\s_-]*you[\s_-]*(?:have|got)?[\s_-]*)?(?:working[\s_-]*)?(?:in|with|using)[\s_-]*([a-z0-9+#.]+)/);
     if (!m) return false;
     const word = m[1].toLowerCase();
-    return !/^(total|overall|work|relevant|professional|industry|software|practical|prior|full|hands)$/.test(word);
+    return !/^(total|overall|work|relevant|professional|industry|software|practical|prior|full|hands|this|these|a|an|the|similar|your|our|total)$/.test(word);
   }
 
   // Identity, banking and birth-date fields must come from the user, never from AI.
@@ -551,8 +558,16 @@
     return /\?/.test(d.label) || words >= 3 || /\b(years|notice|salary|ctc|relocat|willing|eligible|available|experience)\b/i.test(d.label);
   }
 
-  // ---------- Main run ----------
-  async function run(profile, opts = {}) {
+  // ---------- Saved answers ----------
+  // Which controls can hold an answer worth saving: questions no profile field covers, never identity, search or login fields.
+  const NOT_A_QUESTION_RE = /search|filter|captcha|otp|coupon|promo|signature|verify|password/i;
+  function bankable(d, key) {
+    return (!key || isSpecificYearsQuestion(d.sig, key)) && d.label.length > 8 && !isSensitive(d.sig) && !NOT_A_QUESTION_RE.test(d.sig) && !CONSENT_RE.test(d.label);
+  }
+  // A saved choice is used only when an option says exactly the same thing.
+  const sameText = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+
+  function collectFields() {
     const rawFields = queryAllDeep(document, "input, select, textarea, [role='combobox'], button[aria-haspopup='listbox']")
       .filter(el => {
         if (el.closest("#aegis-autofill-panel") || el.disabled) return false;
@@ -569,13 +584,61 @@
       return !Array.from(el.querySelectorAll("input, button")).some(c => fieldSet.has(c));
     });
 
+    return fields;
+  }
+
+  function radioQuestion(group) {
+    const first = group[0];
+    const legend = first.closest("fieldset")?.querySelector("legend");
+    const rawQ = clean(textOf(legend)) ? textOf(legend) : groupQuestion(first, true);
+    const question = clean(rawQ);
+    const sig = `${question} ${first.name}`.toLowerCase();
+    return { rawQ, question, sig, key: match(sig, question) };
+  }
+  const radioGroupKey = el => (el.form ? "f" : "") + (el.name || labelFor(el));
+
+  // Questions on this page that now have an answer. Read only when the user clicks "Save my answers".
+  function readAnswers() {
+    const out = [], groups = new Map();
+    for (const el of collectFields()) {
+      const type = (el.type || "").toLowerCase();
+      if (type === "radio") {
+        if (!visible(el)) continue;
+        const k = radioGroupKey(el);
+        groups.set(k, [...(groups.get(k) || []), el]);
+        continue;
+      }
+      const isText = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && ["", "text", "number"].includes(type) && !isCustomDropdown(el));
+      if ((!isText && el.tagName !== "SELECT") || !visible(el)) continue;
+      const d = describe(el);
+      if (!bankable(d, match(d.sig, d.label))) continue;
+      const a = el.tagName === "SELECT" ? clean(el.selectedOptions[0]?.textContent) : el.value.trim();
+      if (!a || (el.tagName === "SELECT" && (isPlaceholder(a) || !el.value))) continue;
+      out.push({ q: d.label, a });
+    }
+    for (const group of groups.values()) {
+      const on = group.find(r => r.checked), { question, sig, key } = radioQuestion(group);
+      if (on && bankable({ label: question, sig }, key)) out.push({ q: question, a: clean(labelFor(on)) || on.value });
+    }
+    return out;
+  }
+
+  // ---------- Main run ----------
+  async function run(profile, opts = {}) {
+    const fields = collectFields();
     const baseValues = valuesFrom(profile);
     const hasCountryCodeField = fields.some(el => match(describe(el).sig) === "countryCode");
     const getCtx = buildEntryIndexMap(fields);
 
     const items = [];
     const radioGroups = new Map();
-    let aiBudget = 5;
+    let aiBudget = 5, fromSaved = 0;
+    const hints = [];
+    const savedFor = (d, key) => {
+      const r = opts.saved && bankable(d, key) ? opts.saved(d.label) : null;
+      if (r?.hint && hints.length < 5) hints.push({ label: d.label, ...r.hint });
+      return r?.answer || "";
+    };
 
     for (const el of fields) {
       const type = (el.type || "").toLowerCase();
@@ -595,7 +658,7 @@
       if (!visible(el)) continue;
 
       if (type === "radio") {
-        const key = (el.form ? "f" : "") + (el.name || labelFor(el));
+        const key = radioGroupKey(el);
         if (!radioGroups.has(key)) radioGroups.set(key, []);
         radioGroups.get(key).push(el);
         continue;
@@ -622,7 +685,20 @@
       }
 
       const specificYears = isSpecificYearsQuestion(d.sig, key);
-      if (key && value && !specificYears) {
+      const isText = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && ["", "text", "number"].includes(type) && !isCustomDropdown(el));
+      const open = isText ? !el.value : el.tagName === "SELECT" && (!el.value || isPlaceholder(clean(el.selectedOptions[0]?.textContent)));
+      const saved = open ? savedFor(d, key) : "";
+      const fits = saved && (!(el.maxLength > 0) || saved.length <= el.maxLength) && (type !== "number" || /^\d+(\.\d+)?$/.test(saved));
+      const savedOption = saved && el.tagName === "SELECT" ? Array.from(el.options).find(o => sameText(o.textContent, saved)) : null;
+      if (isText && fits) {
+        setValue(el, saved);
+        filled = true; fromSaved++;
+      } else if (savedOption) {
+        el.value = savedOption.value;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        filled = true; fromSaved++;
+      } else if (key && value && !specificYears) {
         if (el.tagName === "SELECT") filled = fillSelect(el, key, value);
         else if (isCustomDropdown(el)) filled = await fillCustomDropdown(el, key, value);
         else { setValue(el, value); filled = true; }
@@ -644,13 +720,14 @@
 
     for (const group of radioGroups.values()) {
       const first = group[0];
-      const legend = first.closest("fieldset")?.querySelector("legend");
-      const rawQ = clean(textOf(legend)) ? textOf(legend) : groupQuestion(first, true);
-      const question = clean(rawQ);
-      const sig = `${question} ${first.name}`.toLowerCase();
-      const key = match(sig, question);
+      const { rawQ, question, sig, key } = radioQuestion(group);
       const already = group.some(r => r.checked);
-      const filled = key && baseValues[key] ? fillRadio(group, key, baseValues[key]) : already;
+      let filled = key && baseValues[key] ? fillRadio(group, key, baseValues[key]) : already;
+      if (!filled) {
+        const saved = savedFor({ label: question, sig }, key);
+        const hit = saved && group.find(r => sameText(clean(labelFor(r)) || r.value, saved));
+        if (hit) { hit.click(); filled = true; fromSaved++; }
+      }
       const required = group.some(r => r.required || r.getAttribute("aria-required") === "true") || /\*/.test(rawQ);
       items.push({
         label: question || first.name, required, filled: !!filled, el: first
@@ -659,6 +736,7 @@
 
     lastItems = items;
     const result = summarize(items);
+    result.fromSaved = fromSaved; result.hints = hints;
     result.items = items.map((i, id) => ({ id, label: i.label, required: i.required, filled: i.filled }));
     return result;
   }
@@ -686,5 +764,5 @@
     return true;
   }
 
-  root.AegisAutofill = { run, locate, match, RULES };
+  root.AegisAutofill = { run, readAnswers, locate, match, isSpecificYearsQuestion, RULES };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -36,7 +36,7 @@
         workCountries: [], authorized: "Yes", sponsorship: "No",
         disability: "No", veteran: "No", gender: "", lgbtq: "No", race: ""
       },
-      preferences: { salary: "", currentCtc: "", noticePeriod: "", startDate: "", source: "LinkedIn", notes: "" },
+      preferences: { salary: "", currentCtc: "", noticePeriod: "", startDate: "", source: "LinkedIn", workMode: "Any", notes: "" },
       documents: { resume: null, coverLetter: null, masterResume: null },
       coverLetterText: "",
       resumeText: "",

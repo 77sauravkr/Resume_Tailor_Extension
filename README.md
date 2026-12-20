@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-241)
+- [What's new](#whats-new-in-250)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -43,8 +43,11 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Keyword match | Shows which job keywords your resume has and which are missing | No |
 | AI scan | Deeper comparison of your resume with the job, on a button click | Yes |
 | Tailor resume | Builds a 1-page resume for the job and works chosen skills into matching bullets and projects | No for Skills, Summary and keyword placement, Yes to reword bullets |
+| Before you apply | Reads years of experience, visa rules, work mode and notice period out of the job text, compares them with your profile and shows the sentence | No |
 | Cover letter | Writes a short cover letter for this job only, when you click the button | Yes |
-| Screening answers | Suggests answers to application questions | Yes |
+| Saved answers | Keeps answers you approved and fills them in when another form asks the same question | No |
+| Screening answers | Suggests answers to application questions you have no saved answer for | Yes |
+| Backup and restore | One file with your data, to move to another browser or laptop. API keys are left out | No |
 | Export | PDF, `.tex` (Overleaf), and "Use for Autofill" | No |
 | Application tracker | Each tailored job is saved with a status (Saved, Applied, Interview, Offer, Rejected), notes, a follow-up date and its resume. Export to CSV | No |
 | Mark as applied, Save job | One-click tracker updates from the side panel, with a warning if you already applied | No |
@@ -54,6 +57,19 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.5.0
+
+- **Backup and restore** (Settings page, **Backup**): download one file with your profile, resume files, applications, tailored resumes, base resumes, cover letters and saved answers, and load it in another browser. You see what is in the file before anything is replaced. API keys are never in it. The file is not encrypted, so keep it private.
+- **Saved answers:** fill a form, click **Save my answers from this page** in the side panel and choose which to keep. Autofill then uses them for the same question on other forms, before AI and without an API key. It works for text, number, dropdown and Yes/No questions.
+  - "Why do you want to work here?" answers stay with that company. On another company's form they are only shown, never typed in.
+  - Questions that differ in one key word ("years with Java" and "years with Python") never share an answer.
+  - Identity questions, passwords and consent boxes are never offered for saving.
+- **Before you apply:** the side panel lists deal-breakers found in the job text: years asked for against your work history, visa sponsorship, citizenship or clearance, remote, hybrid or on-site, and notice period. Open a line to see the exact sentence. Set "Work mode I want" in Preferences to compare it too.
+- **Fix:** "How many years of experience do you have with Java?" is no longer filled with your total years.
+- **Fix:** dropdown questions are no longer read together with all their options.
+- **Fix:** the setup steps no longer stay on screen after setup.
+- 86 automatic tests run on every push.
 
 ## What's new in 2.4.1
 
@@ -268,6 +284,9 @@ flowchart TB
 | `panel.html` / `panel.js` | Side panel |
 | `tracker.html` / `tracker.js` / `tracker-store.js` | Application tracker, follow-ups, stats, CSV, base resumes and resume history |
 | `editor.html` / `editor.js` | Profile and settings editor |
+| `answer-bank.js` | Matches a form question to an answer you saved |
+| `job-fit.js` | Finds years, visa, work mode and notice rules in the job text |
+| `backup.js` | Builds and checks the backup file |
 | `resume-import.js` | PDF, DOCX and text parsing |
 | `resume-viewer.html` / `resume-viewer.js` | View, edit, compare and export the resume |
 | `overleaf-renderer.js` | Resume layout and LaTeX code |
@@ -305,6 +324,9 @@ flowchart TB
 - Websites differ. Autofill will miss some fields, so always review before submitting.
 - Workday forms and custom widgets are not fully verified.
 - Scanned (image-only) resumes and old `.doc` files cannot be read.
+- "Before you apply" uses text rules, so it can miss or misread a line. Open it and read the sentence. Details shown only outside the job text (such as a "Hybrid" tag next to the title) are not read.
+- Saved answers do not fill custom (non-standard) dropdowns.
+- Restoring a backup replaces the data in that browser. It does not merge two sets.
 - AI text can be wrong. Check that every line of your resume and every answer is true.
 
 ## Testing

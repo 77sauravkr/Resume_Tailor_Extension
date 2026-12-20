@@ -41,6 +41,13 @@
     </details>
   </section>
 
+  <!-- Deal-breakers found in the job text (local rules, no AI) -->
+  <section class="card" id="fit-card" hidden>
+    <div class="group">Before you apply</div>
+    <div id="fit-list"></div>
+    <div class="muted">Read from the job text. Open a line to see the sentence.</div>
+  </section>
+
   <!-- ATS -->
   <section class="card" id="ats-card">
     <div class="scores">
@@ -83,12 +90,16 @@
     <button class="ghost small" id="btn-save-job" title="Add this job to your tracker without tailoring">Save job</button>
   </div>
 
+  <button class="linkish center" id="btn-read-answers" title="Reads the answered questions on this page and lets you choose which to keep">Save my answers from this page</button>
+  <section class="card" id="answers-card" hidden aria-live="polite"></section>
+
   <section class="card" id="completion" hidden>
     <button class="completion-head" id="completion-toggle">
       <span>Completion</span><b id="completion-pct">0%</b><span class="chev down">›</span>
     </button>
     <div class="bar"><i id="completion-bar"></i></div>
     <div id="completion-body"></div>
+    <div id="hint-body"></div>
   </section>
 
   <button class="row" id="row-info"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><span>Your details</span><span class="chev">›</span></button>
@@ -112,6 +123,8 @@
   <script src="autofill-data.js"></script>
   <script src="doc-storage.js"></script>
   <script src="tracker-store.js"></script>
+  <script src="answer-bank.js"></script>
+  <script src="job-fit.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>
