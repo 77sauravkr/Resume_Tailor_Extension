@@ -62,7 +62,8 @@ Plain JavaScript, Manifest V3, no build step, no server.
 
 - **Backup and restore** (Settings page, **Backup**): download one file with your profile, resume files, applications, tailored resumes, base resumes, cover letters and saved answers, and load it in another browser. You see what is in the file before anything is replaced. API keys are never in it. The file is not encrypted, so keep it private.
 - **Saved answers:** fill a form, click **Save my answers from this page** in the side panel and choose which to keep. Autofill then uses them for the same question on other forms, before AI and without an API key. It works for text, number, dropdown and Yes/No questions.
-- **Questions waiting for your answer:** when Autofill leaves such a question blank, it is added to a list in **Saved answers**. Answer it there once and Autofill fills it next time.
+- **Questions waiting for your answer:** when Autofill leaves such a question blank, it is added to a list in **Saved answers**. Answer it there once and Autofill fills it next time. The toolbar icon shows how many are waiting. Checkbox questions and custom dropdowns are included.
+- **Save prompt:** after Autofill, when you answer a question on the page yourself, the side panel asks whether to save it. Nothing is saved until you say so.
   - "Why do you want to work here?" answers stay with that company. On another company's form they are only shown, never typed in.
   - Questions that differ in one key word ("years with Java" and "years with Python") never share an answer.
   - Identity questions, passwords and consent boxes are never offered for saving.
@@ -326,7 +327,7 @@ flowchart TB
 - Workday forms and custom widgets are not fully verified.
 - Scanned (image-only) resumes and old `.doc` files cannot be read.
 - "Before you apply" uses text rules, so it can miss or misread a line. Open it and read the sentence. Details shown only outside the job text (such as a "Hybrid" tag next to the title) are not read.
-- Saved answers do not fill custom (non-standard) dropdowns.
+- Custom dropdowns are filled from a saved answer only when an option has exactly the same text. Not every site's dropdown works.
 - Restoring a backup replaces the data in that browser. It does not merge two sets.
 - AI text can be wrong. Check that every line of your resume and every answer is true.
 

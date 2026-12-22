@@ -1,6 +1,18 @@
 // background.js - AI-backed actions (tailor, cover letter, answers) and opening pages
 
-importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js");
+importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js", "answer-bank.js");
+
+// Toolbar icon: how many questions are waiting for an answer.
+async function drawBadge() {
+  const { pendingQuestions, answerBank } = await chrome.storage.local.get(["pendingQuestions", "answerBank"]);
+  const n = AegisAnswers.openPending(pendingQuestions, answerBank).length;
+  await chrome.action.setBadgeBackgroundColor({ color: "#b45309" });
+  await chrome.action.setBadgeText({ text: n ? String(Math.min(n, 99)) : "" });
+}
+if (chrome.action?.setBadgeText) {
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && (c.pendingQuestions || c.answerBank)) drawBadge(); });
+  drawBadge();
+}
 
 function enableSidePanelOnClick() {
   if (chrome.sidePanel?.setPanelBehavior) {

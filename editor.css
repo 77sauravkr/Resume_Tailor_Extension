@@ -85,3 +85,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .attach-row { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; padding: 12px 16px; border: 1px solid var(--line, #e8e8e4); border-radius: 10px; cursor: pointer; }
 .attach-row input { margin-top: 4px; }
 .attach-row .muted { font-size: 12px; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.picks .pick { display: flex; align-items: center; gap: 4px; font-weight: 400; }
+.picks .pick input { width: auto; }

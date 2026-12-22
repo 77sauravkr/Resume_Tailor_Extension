@@ -534,8 +534,14 @@ async function keepUnanswered(items) {
   const pendingQuestions = AegisAnswers.addPending(store.pendingQuestions, store.answerBank, items,
     { company: $("in-company").value.trim(), host });
   await chrome.storage.local.set({ pendingQuestions });
-  $("btn-pending").hidden = !pendingQuestions.length;
-  $("btn-pending").textContent = `${pendingQuestions.length} question${pendingQuestions.length === 1 ? "" : "s"} waiting for your answer`;
+  await showPending();
+}
+
+async function showPending() {
+  const store = await chrome.storage.local.get(["answerBank", "pendingQuestions"]);
+  const n = AegisAnswers.openPending(store.pendingQuestions, store.answerBank).length;
+  $("btn-pending").hidden = !n;
+  $("btn-pending").textContent = `${n} question${n === 1 ? "" : "s"} waiting for your answer`;
 }
 
 // ---------- Saved answers ----------
@@ -553,20 +559,27 @@ function renderHints(hints) {
 }
 
 const readBank = async () => (await chrome.storage.local.get("answerBank")).answerBank || [];
-function closeAnswers() { $("answers-card").hidden = true; $("answers-card").replaceChildren(); }
+let offered = "";             // what the card currently lists
+const declined = new Set();   // answers the user chose not to keep: not offered again on their own
+const answerId = x => `${x.q}\n${x.a}`;
+function closeAnswers() { offered = ""; $("answers-card").hidden = true; $("answers-card").replaceChildren(); }
 
-$("btn-read-answers").onclick = async () => {
+// auto: the page reported a new answer. Stay silent unless there is something new to offer.
+async function offerAnswers(auto) {
   const tab = await activeTab();
   if (!tab?.id) return;
   const company = $("in-company").value.trim();
   const results = await runInTrustedFrames(tab.id, () => (typeof window.__aegisReadAnswers === "function" ? window.__aegisReadAnswers() : { __missing: true }));
-  if (!results) { say("Could not reach this page. Reload the tab and try again.", "err"); return; }
+  if (!results) { if (!auto) say("Could not reach this page. Reload the tab and try again.", "err"); return; }
   const bank = await readBank();
   const found = results.flatMap(r => (Array.isArray(r.result) ? r.result : []))
     .map(x => ({ ...x, company: AegisAnswers.scopeFor(x.q, x.a, company) }))
-    .filter(x => AegisAnswers.find(bank, x.q, company)?.answer !== x.a);
-  if (!found.length) { closeAnswers(); say("No new answers on this page. Answer the form's questions first, then save them here."); return; }
-  say("");
+    .filter(x => AegisAnswers.find(bank, x.q, company)?.answer !== x.a && !(auto && declined.has(answerId(x))));
+  if (!found.length) { closeAnswers(); if (!auto) say("No new answers on this page. Answer the form's questions first, then save them here."); return; }
+  const listing = found.map(answerId).join("\n\n");
+  if (auto && listing === offered) return;   // unchanged: keep the user's ticks
+  offered = listing;
+  if (!auto) say("");
   const rows = found.map(x => {
     const box = tag("input"); box.type = "checkbox"; box.checked = true;
     const body = tag("span");
@@ -575,8 +588,9 @@ $("btn-read-answers").onclick = async () => {
     return { row, box, x };
   });
   const save = tag("button", "solid small", "Save selected"), cancel = tag("button", "ghost small", "Cancel"), acts = tag("div", "ans-acts");
-  cancel.onclick = closeAnswers;
+  cancel.onclick = () => { rows.forEach(r => declined.add(answerId(r.x))); closeAnswers(); };
   save.onclick = async () => {
+    rows.filter(r => !r.box.checked).forEach(r => declined.add(answerId(r.x)));
     const pick = rows.filter(r => r.box.checked);
     if (!pick.length) { closeAnswers(); return; }
     const answerBank = pick.reduce((b, r) => AegisAnswers.put(b, r.x), await readBank());
@@ -585,9 +599,14 @@ $("btn-read-answers").onclick = async () => {
     say(`Saved ${pick.length} answer${pick.length === 1 ? "" : "s"}. Autofill uses them next time. Edit them in Settings, under Saved answers.`, "ok");
   };
   acts.append(save, cancel);
-  $("answers-card").replaceChildren(tag("div", "group", "Answers on this page"), ...rows.map(r => r.row), acts);
+  $("answers-card").replaceChildren(tag("div", "group", auto ? "Save these answers?" : "Answers on this page"), ...rows.map(r => r.row), acts);
   $("answers-card").hidden = false;
-};
+}
+$("btn-read-answers").onclick = () => offerAnswers(false);
+
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.action === "PAGE_ANSWERED" && sender.tab?.id === currentTab?.id) offerAnswers(true);
+});
 
 // ---------- Tailor ----------
 // The one signature moment: the score climbs from where you were to where you are.
@@ -682,6 +701,7 @@ chrome.tabs.onUpdated.addListener((id, info) => {
 const resumeSig = p => JSON.stringify(AegisAutofillData.toResumeProfile(p));
 chrome.storage.onChanged.addListener(async (c, area) => {
   if (area !== "local") return;
+  if (c.answerBank || c.pendingQuestions) showPending();
   if (c.applications) setTracker(c.applications.newValue || []);
   if (c.coverLetters) { covers = c.coverLetters.newValue || []; renderCover(); }
   if (c.baseResumes || c.selectedBaseId) { const before = baseId; await loadProfile(); if (before !== baseId) renderMatch(); }
@@ -695,5 +715,6 @@ chrome.storage.onChanged.addListener(async (c, area) => {
 (async function init() {
   await loadProfile();
   refreshMeter();
+  await showPending();
   await loadJob();
 })();

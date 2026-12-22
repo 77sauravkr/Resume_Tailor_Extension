@@ -92,7 +92,7 @@
       const same = p => companyKey(p.company) === companyKey(scope) && compare(p.q, q, { c1: p.job, c2: company }) === "same";
       const old = list.find(same);
       const options = it.options?.length ? it.options : old?.options || [];
-      list = [{ q, options, company: scope, job: clean(company), host, at: now }, ...list.filter(p => !same(p))];
+      list = [{ q, options, ...(it.multi ? { multi: true } : {}), company: scope, job: clean(company), host, at: now }, ...list.filter(p => !same(p))];
     }
     return list.slice(0, MAX_PENDING);
   }

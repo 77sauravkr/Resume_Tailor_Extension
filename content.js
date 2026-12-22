@@ -318,6 +318,20 @@
     return AegisAutofillData.isTrustedFrame(window.location.hostname, topHost);
   }
 
+  // After Autofill, tell the side panel when the user answers something, so it can offer to save it.
+  let watching = false, answeredTimer;
+  function watchAnswers() {
+    if (watching) return;
+    watching = true;
+    const soon = e => {
+      if (!e.isTrusted) return;
+      clearTimeout(answeredTimer);
+      answeredTimer = setTimeout(() => chrome.runtime.sendMessage({ action: "PAGE_ANSWERED" })?.catch?.(() => {}), 1500);
+    };
+    document.addEventListener("change", soon, true);
+    document.addEventListener("click", soon, true);
+  }
+
   // extra.coverLetterText: the cover letter written for THIS job (never an older job's letter).
   async function autofillApplicationForm(jobContextOverride = "", extra = {}) {
     if (!frameAllowed()) return { filled: 0, total: 0, required: 0, requiredFilled: 0, percent: 100, items: [] };
@@ -326,6 +340,7 @@
     profile.coverLetterText = extra?.coverLetterText || profile.coverLetterText || "";
     const jobContext = jobContextOverride || (window === window.top ? extractJobDetails().jobText : "");
     const company = extra?.company || (window === window.top ? extractJobDetails().company : "");
+    watchAnswers();
     return AegisAutofill.run(profile, {
       saved: question => AegisAnswers.find(store.answerBank || [], question, company),   // the user's own saved answers come before AI
       attachFiles: !!store.autofillOptions?.attachFiles,

@@ -409,19 +409,24 @@ function answersBlock() {
       await chrome.storage.local.set({ pendingQuestions: pendingQuestions.filter(x => !(x.q === p.q && x.company === p.company)) });
     };
     waiting.replaceChildren(...(open.length ? [h("div", { class: "sub-h", text: `Waiting for your answer (${open.length})` })] : []), ...open.map(p => {
-      let input;
-      if (p.options?.length) {
+      let input, value = () => input.value.trim(), done = null;
+      if (p.multi && p.options?.length) {
+        const boxes = p.options.map(o => { const box = h("input", { type: "checkbox", value: o }); return h("label", { class: "pick" }, box, " " + o); });
+        input = h("div", { class: "picks" }, ...boxes);
+        value = () => boxes.map(l => l.querySelector("input")).filter(b => b.checked).map(b => b.value).join(" | ");
+        done = h("button", { class: "add", text: "Save answer" });
+      } else if (p.options?.length) {
         input = h("select", {});
         input.append(h("option", { value: "", text: "Select" }), ...p.options.map(o => h("option", { value: o, text: o })));
       } else input = h("textarea", { placeholder: "Your answer" });
       input.setAttribute("aria-label", p.q);
       const rm = h("button", { class: "link", text: "Remove" });
       const el = h("div", { class: "card" }, h("div", { class: "card-head" }, h("span", { text: p.q }), rm),
-        h("div", { class: "f" }, input),
+        h("div", { class: "f" }, input), done,
         h("div", { class: "muted", text: [p.host && `Asked on ${p.host}`, p.company && `answer used only for ${p.company}`].filter(Boolean).join(" · ") }));
       rm.onclick = async () => { await drop(p); el.remove(); };
-      input.onchange = async () => {
-        const a = input.value.trim();
+      const keep = async () => {
+        const a = value();
         if (!a) return;
         const company = p.company || AegisAnswers.scopeFor(p.q, a, p.job);
         await change(b => AegisAnswers.put(b, { q: p.q, a, company }));
@@ -430,6 +435,7 @@ function answersBlock() {
         el.remove(); empty.remove();
         list.prepend(card(saved));
       };
+      if (done) done.onclick = keep; else input.onchange = keep;
       return el;
     }));
   };

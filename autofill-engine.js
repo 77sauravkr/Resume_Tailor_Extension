@@ -449,7 +449,50 @@
     ).filter(visible);
   }
 
-  async function fillCustomDropdown(el, key, value) {
+  // What a custom dropdown currently shows; "" when nothing is chosen yet.
+  function customValue(el) {
+    const box = controlBox(el);
+    const chips = box.querySelectorAll?.("[class*='multi-value__label' i], [class*='multiValue' i]");
+    if (chips?.length) return Array.from(chips).map(c => clean(c.textContent)).join(" | ");
+    const single = box.querySelector?.("[class*='single-value' i], [class*='singleValue' i]");
+    const text = clean(single ? single.textContent : el.tagName === "INPUT" ? (box === el ? el.value : "") : el.textContent);
+    return isPlaceholder(text) ? "" : text;
+  }
+
+  // The question a custom dropdown asks. A button's aria-label often repeats its current value, so that is removed.
+  function dropdownQuestion(el) {
+    let q = el.labels?.length ? Array.from(el.labels).map(labelText).join(" ") : labelFor(el);
+    const shown = el.tagName === "INPUT" ? "" : clean(el.textContent);
+    q = clean(q);
+    if (shown) q = q.split(shown).join(" ");
+    return clean(q.replace(/\bselect one\b|\brequired\b/gi, " "));
+  }
+
+  async function openOptions(el) {
+    const trigger = controlBox(el);
+    trigger.focus?.({ preventScroll: true });
+    clickLikeUser(trigger);
+    if (trigger !== el) el.focus?.({ preventScroll: true });
+    let options = [];
+    for (let i = 0; i < 5 && !options.length; i++) { await sleep(60); options = findOpenOptions(el); }
+    return options;
+  }
+
+  function closeDropdown(el) {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
+    el.blur?.();
+  }
+
+  // Choices to offer in the waiting list. Long lists (countries, schools) are left as a text box.
+  async function readDropdownOptions(el) {
+    const options = (await openOptions(el)).map(o => clean(o.textContent)).filter(t => !isPlaceholder(t));
+    closeDropdown(el);
+    await sleep(40);
+    return options.length && options.length <= 40 ? [...new Set(options)] : [];
+  }
+
+  // exact: a saved answer is used only when an option says the same thing.
+  async function fillCustomDropdown(el, key, value, exact = false) {
     const trigger = controlBox(el);
     trigger.focus?.({ preventScroll: true });
     clickLikeUser(trigger);
@@ -462,7 +505,9 @@
       if (options.length) break;
     }
 
+    let typed = false;
     if (!options.length && el.tagName === "INPUT" && !el.readOnly) {
+      typed = true;
       setValue(el, String(value).split(",")[0].trim().slice(0, 18), { blur: false });
       for (let i = 0; i < 5; i++) {
         await sleep(70);
@@ -471,9 +516,8 @@
       }
     }
 
-    const hit = options.length
-      ? pickOption(options.map(o => ({ text: clean(o.textContent), ref: o })), key, value)
-      : null;
+    const named = options.map(o => ({ text: clean(o.textContent), ref: o }));
+    const hit = exact ? named.find(o => sameText(o.text, value)) : options.length ? pickOption(named, key, value) : null;
 
     if (hit) {
       hit.ref.scrollIntoView?.({ block: "nearest" });
@@ -482,8 +526,8 @@
       return true;
     }
 
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
-    el.blur?.();
+    if (typed && exact) setValue(el, "", { blur: false });
+    closeDropdown(el);
     return false;
   }
 
@@ -545,7 +589,7 @@
   const isSensitive = sig => SENSITIVE_RE.test(String(sig).toLowerCase().replace(/[_-]+/g, " "));
 
   function canAskAiForField(el, type, d, key, opts) {
-    if (!opts.answer || el.value || isSensitive(d.sig)) return false;
+    if (!opts.answer || el.value || isSensitive(d.sig) || isCustomDropdown(el)) return false;
     if (isSpecificYearsQuestion(d.sig, key)) return true;
     if (key) return false;
     const isTextarea = el.tagName === "TEXTAREA";
@@ -566,6 +610,51 @@
   }
   // A saved choice is used only when an option says exactly the same thing.
   const sameText = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+
+  // Boxes about mailing lists and the like are preferences for this one form, not questions about the applicant.
+  const MARKETING_RE = /\b(subscribe|newsletter|updates|alerts|notify|marketing|remember me|keep me|sms|whatsapp|talent (community|pool|network))\b/i;
+  const boxLabel = el => clean(labelFor(el)) || el.value;
+
+  // One entry per checkbox question: a fieldset or same-named set is one question with several choices.
+  function checkboxQuestions(boxes) {
+    const groups = new Map();
+    for (const el of boxes) {
+      const key = el.closest("fieldset") || (el.name ? `${el.form?.id || ""}/${el.name}` : el);
+      groups.set(key, [...(groups.get(key) || []), el]);
+    }
+    const out = [];
+    for (const group of groups.values()) {
+      const multi = group.length > 1, first = group[0];
+      let q, sig, key;
+      if (multi) {
+        const legend = first.closest("fieldset")?.querySelector("legend");
+        q = clean(textOf(legend)) || groupQuestion(first);
+        sig = `${q} ${first.name}`.toLowerCase();
+        key = match(sig, q);
+      } else {
+        const d = describe(first);
+        q = d.label; sig = d.sig; key = match(d.sig, d.label);
+      }
+      const options = multi ? group.map(boxLabel) : ["Yes", "No"];
+      if (!bankable({ label: q, sig }, key) || (multi && options.some(o => CONSENT_RE.test(o))) || MARKETING_RE.test(q)) continue;
+      const required = group.some(r => r.required || r.getAttribute("aria-required") === "true") || /\*/.test(labelFor(first));
+      const answer = () => multi ? group.filter(r => r.checked).map(boxLabel).join(" | ") : first.checked ? "Yes" : "";
+      out.push({ group, multi, q, options, required, answer });
+    }
+    return out;
+  }
+
+  // Tick what the saved answer names; all of it must exist here, or nothing is touched.
+  function fillCheckboxQuestion({ group, multi }, saved) {
+    if (!multi) {
+      if (sameText(saved, "yes")) { group[0].click(); return true; }
+      return sameText(saved, "no");
+    }
+    const hits = saved.split("|").map(part => group.find(r => sameText(boxLabel(r), part)));
+    if (!hits.every(Boolean)) return false;
+    hits.forEach(r => { if (!r.checked) r.click(); });
+    return true;
+  }
 
   function collectFields() {
     const rawFields = queryAllDeep(document, "input, select, textarea, [role='combobox'], button[aria-haspopup='listbox']")
@@ -599,9 +688,15 @@
 
   // Questions on this page that now have an answer. Read only when the user clicks "Save my answers".
   function readAnswers() {
-    const out = [], groups = new Map();
+    const out = [], groups = new Map(), boxes = [];
     for (const el of collectFields()) {
       const type = (el.type || "").toLowerCase();
+      if (type === "checkbox") { if (visible(el)) boxes.push(el); continue; }
+      if (isCustomDropdown(el) && visible(el)) {
+        const d = describe(el), q = dropdownQuestion(el).slice(0, 140), a = customValue(el);
+        if (a && bankable({ label: q, sig: d.sig }, match(d.sig, d.label))) out.push({ q, a });
+        continue;
+      }
       if (type === "radio") {
         if (!visible(el)) continue;
         const k = radioGroupKey(el);
@@ -619,6 +714,10 @@
     for (const group of groups.values()) {
       const on = group.find(r => r.checked), { question, sig, key } = radioQuestion(group);
       if (on && bankable({ label: question, sig }, key)) out.push({ q: question, a: clean(labelFor(on)) || on.value });
+    }
+    for (const c of checkboxQuestions(boxes)) {
+      const a = c.answer();
+      if (a) out.push({ q: c.q, a });
     }
     return out;
   }
@@ -640,6 +739,17 @@
       if (r?.hint && hints.length < 5) hints.push({ label: d.label, ...r.hint });
       return r?.answer || "";
     };
+
+    for (const c of checkboxQuestions(fields.filter(el => el.type === "checkbox" && visible(el)))) {
+      if (c.answer()) continue;
+      const saved = savedFor({ label: c.q, sig: c.q.toLowerCase() }, null);
+      if (saved && fillCheckboxQuestion(c, saved)) {
+        fromSaved++;
+        c.group.filter(r => r.checked).forEach(r => r.classList.add("aegis-field-autofilled"));
+      } else if (!saved && (c.multi || c.required || /\?/.test(c.q))) {
+        unanswered.push({ q: c.q, options: c.options, multi: c.multi });
+      }
+    }
 
     for (const el of fields) {
       const type = (el.type || "").toLowerCase();
@@ -688,12 +798,18 @@
       const specificYears = isSpecificYearsQuestion(d.sig, key);
       const isText = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && ["", "text", "number"].includes(type) && !isCustomDropdown(el));
       const open = isText ? !el.value : el.tagName === "SELECT" && (!el.value || isPlaceholder(clean(el.selectedOptions[0]?.textContent)));
-      const saved = open ? savedFor(d, key) : "";
+      const custom = isCustomDropdown(el);
+      const shown = custom ? customValue(el) : "";
+      const ask = custom ? { label: dropdownQuestion(el).slice(0, 140), sig: d.sig } : d;
+      const saved = open || (custom && !shown) ? savedFor(ask, key) : "";
       const fits = saved && (!(el.maxLength > 0) || saved.length <= el.maxLength) && (type !== "number" || /^\d+(\.\d+)?$/.test(saved));
       const savedOption = saved && el.tagName === "SELECT" ? Array.from(el.options).find(o => sameText(o.textContent, saved)) : null;
       if (isText && fits) {
         setValue(el, saved);
         filled = true; fromSaved++;
+      } else if (custom && saved) {
+        filled = await fillCustomDropdown(el, key, saved, true);
+        if (filled) fromSaved++;
       } else if (savedOption) {
         el.value = savedOption.value;
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -711,12 +827,14 @@
           setValue(el, answer);
           filled = true;
         }
-      } else if (el.value && el.tagName !== "SELECT" && !isPlaceholder(el.value)) {
+      } else if (shown || (el.value && el.tagName !== "SELECT" && !isPlaceholder(el.value))) {
         filled = true;
       }
 
       if (filled) controlBox(el).classList.add("aegis-field-autofilled");
-      else if (open && bankable(d, key)) {
+      else if (custom && !shown && !saved && bankable(ask, key)) {
+        unanswered.push({ q: ask.label, options: await readDropdownOptions(el) });
+      } else if (!custom && open && bankable(d, key)) {
         const options = el.tagName === "SELECT"
           ? Array.from(el.options).map(o => clean(o.textContent)).filter(t => !isPlaceholder(t)) : [];
         unanswered.push({ q: d.label, options });
