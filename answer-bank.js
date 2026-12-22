@@ -76,7 +76,28 @@
   const scopeFor = (q, a, company) => (isCompanySpecific(q, a, company) ? (knownCompany(company) ? clean(company) : "One company") : "");
   const remove = (bank, id) => (bank || []).filter(e => e.id !== id);
 
-  const api = { MAX, find, put, remove, compare, isCompanySpecific, sameCompany, scopeFor, knownCompany };
+  // ---------- Questions waiting for an answer ----------
+  // Entry: { q, options, company, job, host, at }. company is the scope the answer will get; job is where it was asked.
+  const MAX_PENDING = 100;
+  // Drop the ones answered since they were recorded.
+  const openPending = (pending, bank) => (pending || []).filter(p => !find(bank, p.q, p.company || p.job)?.answer);
+
+  // Add questions Autofill left blank. Newest first, no duplicates.
+  function addPending(pending, bank, items, { company = "", host = "" } = {}, now = Date.now()) {
+    let list = openPending(pending, bank);
+    for (const it of items || []) {
+      const q = clean(it.q).slice(0, MAX_Q), scope = scopeFor(q, "", company);
+      // "One company": the employer is unknown, so a saved answer could never be filled anywhere.
+      if (!q || scope === "One company" || find(bank, q, company)?.answer) continue;
+      const same = p => companyKey(p.company) === companyKey(scope) && compare(p.q, q, { c1: p.job, c2: company }) === "same";
+      const old = list.find(same);
+      const options = it.options?.length ? it.options : old?.options || [];
+      list = [{ q, options, company: scope, job: clean(company), host, at: now }, ...list.filter(p => !same(p))];
+    }
+    return list.slice(0, MAX_PENDING);
+  }
+
+  const api = { MAX, addPending, openPending, find, put, remove, compare, isCompanySpecific, sameCompany, scopeFor, knownCompany };
   root.AegisAnswers = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

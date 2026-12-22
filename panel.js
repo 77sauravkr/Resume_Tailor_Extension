@@ -484,7 +484,7 @@ async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") 
     (ctx, extra) => (typeof window.__aegisRunAutofill === "function" ? window.__aegisRunAutofill(ctx, extra) : { __missing: true }),
     [jobContext || "", { coverLetterText, company: job.company || "" }]);
   if (!results) return null;
-  const allItems = [], hints = [];
+  const allItems = [], hints = [], unanswered = [];
   let fromSaved = 0, filled = 0, total = 0, required = 0, requiredFilled = 0;
   for (const r of results) {
     const res = r.result;
@@ -495,6 +495,7 @@ async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") 
     requiredFilled += res.requiredFilled || 0;
     fromSaved += res.fromSaved || 0;
     hints.push(...(res.hints || []));
+    unanswered.push(...(res.unanswered || []));
     (res.items || []).forEach(it => allItems.push({ ...it, frameId: r.frameId }));
   }
   return {
@@ -504,7 +505,7 @@ async function runAutofillAcrossFrames(tabId, jobContext, coverLetterText = "") 
     required,
     requiredFilled,
     percent: required ? Math.round(100 * requiredFilled / required) : 100,
-    items: allItems, fromSaved, hints
+    items: allItems, fromSaved, hints, unanswered
   };
 }
 
@@ -521,8 +522,21 @@ $("btn-autofill").onclick = async () => {
   if (!res?.success) { say("Could not reach this page. Reload the tab and try again.", "err"); return; }
   renderCompletion(res);
   renderHints(res.hints);
+  await keepUnanswered(res.unanswered);
   say(`Filled ${res.filled} field(s).` + (res.fromSaved ? ` ${res.fromSaved} from your saved answers.` : ""), "ok");
 };
+
+// Questions Autofill left blank wait in the editor until the user answers them.
+async function keepUnanswered(items) {
+  const store = await chrome.storage.local.get(["answerBank", "pendingQuestions"]);
+  let host = "";
+  try { host = new URL(currentTab.url).hostname.replace(/^www\./, ""); } catch (e) {}
+  const pendingQuestions = AegisAnswers.addPending(store.pendingQuestions, store.answerBank, items,
+    { company: $("in-company").value.trim(), host });
+  await chrome.storage.local.set({ pendingQuestions });
+  $("btn-pending").hidden = !pendingQuestions.length;
+  $("btn-pending").textContent = `${pendingQuestions.length} question${pendingQuestions.length === 1 ? "" : "s"} waiting for your answer`;
+}
 
 // ---------- Saved answers ----------
 // Answers written for another company, or for a similar question, are only shown. The user decides.
@@ -646,6 +660,7 @@ $("btn-addkey").onclick = () => openEditor("settings");
 $("row-info").onclick = () => openEditor("personal");
 $("row-resume").onclick = () => openEditor("documents");
 $("row-tracker").onclick = () => chrome.runtime.sendMessage({ action: "OPEN_TRACKER" });
+$("btn-pending").onclick = () => openEditor("answers");
 $("btn-setup").onclick = () => openEditor("", true);
 $("btn-another").onclick = () => { $("completion").hidden = true; say(""); manualJob = null; loadJob(true); };
 

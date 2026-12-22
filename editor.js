@@ -399,7 +399,42 @@ function answersBlock() {
   const add = h("button", { class: "add", text: "+ Add answer" });
   add.onclick = () => { empty.remove(); const c = card({}, true); list.prepend(c); c.querySelector("input").focus(); };
   readBank().then(b => { if (b.length) list.append(...b.map(e => card(e))); else list.append(empty); });
-  wrap.append(h("div", { style: "margin-bottom:14px" }, add), list);
+  // Questions Autofill left blank. Answering one moves it to the saved list.
+  const waiting = h("div");
+  const drawWaiting = async () => {
+    const store = await chrome.storage.local.get(["answerBank", "pendingQuestions"]);
+    const open = AegisAnswers.openPending(store.pendingQuestions, store.answerBank);
+    const drop = async p => {
+      const { pendingQuestions = [] } = await chrome.storage.local.get("pendingQuestions");
+      await chrome.storage.local.set({ pendingQuestions: pendingQuestions.filter(x => !(x.q === p.q && x.company === p.company)) });
+    };
+    waiting.replaceChildren(...(open.length ? [h("div", { class: "sub-h", text: `Waiting for your answer (${open.length})` })] : []), ...open.map(p => {
+      let input;
+      if (p.options?.length) {
+        input = h("select", {});
+        input.append(h("option", { value: "", text: "Select" }), ...p.options.map(o => h("option", { value: o, text: o })));
+      } else input = h("textarea", { placeholder: "Your answer" });
+      input.setAttribute("aria-label", p.q);
+      const rm = h("button", { class: "link", text: "Remove" });
+      const el = h("div", { class: "card" }, h("div", { class: "card-head" }, h("span", { text: p.q }), rm),
+        h("div", { class: "f" }, input),
+        h("div", { class: "muted", text: [p.host && `Asked on ${p.host}`, p.company && `answer used only for ${p.company}`].filter(Boolean).join(" · ") }));
+      rm.onclick = async () => { await drop(p); el.remove(); };
+      input.onchange = async () => {
+        const a = input.value.trim();
+        if (!a) return;
+        const company = p.company || AegisAnswers.scopeFor(p.q, a, p.job);
+        await change(b => AegisAnswers.put(b, { q: p.q, a, company }));
+        await drop(p);
+        const saved = (await readBank())[0];
+        el.remove(); empty.remove();
+        list.prepend(card(saved));
+      };
+      return el;
+    }));
+  };
+  drawWaiting();
+  wrap.append(waiting, h("div", { style: "margin-bottom:14px" }, add), list);
   return wrap;
 }
 

@@ -440,6 +440,22 @@ test("saving again corrects the answer instead of adding a copy", () => {
   assert.strictEqual(A.put(b, { q: "", a: "x" }).length, 1); assert.strictEqual(A.remove(b, b[0].id).length, 0);
 });
 
+test("blank questions wait for an answer, once each", () => {
+  const items = [{ q: "Are you willing to relocate?", options: ["Yes", "No"] }];
+  let p = A.addPending([], [], items, { company: "Acme", host: "a.com" });
+  p = A.addPending(p, [], items, { company: "Beta", host: "b.com" });
+  assert.strictEqual(p.length, 1); assert.strictEqual(p[0].company, ""); assert.deepStrictEqual(p[0].options, ["Yes", "No"]);
+  const bank = A.put([], { q: p[0].q, a: "Yes" });
+  assert.strictEqual(A.openPending(p, bank).length, 0); assert.strictEqual(A.addPending(p, bank, items, { company: "Acme" }).length, 0);
+});
+test("a question about one employer waits separately for each employer", () => {
+  const items = [{ q: "Why do you want to work here?" }];
+  let p = A.addPending([], [], items, { company: "Acme" });
+  p = A.addPending(p, [], items, { company: "Beta" });
+  assert.deepStrictEqual(p.map(x => x.company), ["Beta", "Acme"]);
+  assert.strictEqual(A.addPending([], [], items, { company: "Target Employer" }).length, 0, "unknown employer: nothing to reuse");
+});
+
 // ---- job fit
 const Fit = require("../job-fit.js");
 const fit = (jd, kind, o = {}) => Fit.check(jd, { totalYears: 2, profile: { eeo: { sponsorship: "Yes" }, preferences: { noticePeriod: "60 days", workMode: "Remote" } }, ...o }).find(x => x.kind === kind);

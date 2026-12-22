@@ -62,6 +62,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 
 - **Backup and restore** (Settings page, **Backup**): download one file with your profile, resume files, applications, tailored resumes, base resumes, cover letters and saved answers, and load it in another browser. You see what is in the file before anything is replaced. API keys are never in it. The file is not encrypted, so keep it private.
 - **Saved answers:** fill a form, click **Save my answers from this page** in the side panel and choose which to keep. Autofill then uses them for the same question on other forms, before AI and without an API key. It works for text, number, dropdown and Yes/No questions.
+- **Questions waiting for your answer:** when Autofill leaves such a question blank, it is added to a list in **Saved answers**. Answer it there once and Autofill fills it next time.
   - "Why do you want to work here?" answers stay with that company. On another company's form they are only shown, never typed in.
   - Questions that differ in one key word ("years with Java" and "years with Python") never share an answer.
   - Identity questions, passwords and consent boxes are never offered for saving.

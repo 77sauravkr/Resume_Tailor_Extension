@@ -634,6 +634,7 @@
     const radioGroups = new Map();
     let aiBudget = 5, fromSaved = 0;
     const hints = [];
+    const unanswered = [];   // questions left blank that a saved answer could fill next time
     const savedFor = (d, key) => {
       const r = opts.saved && bankable(d, key) ? opts.saved(d.label) : null;
       if (r?.hint && hints.length < 5) hints.push({ label: d.label, ...r.hint });
@@ -715,6 +716,11 @@
       }
 
       if (filled) controlBox(el).classList.add("aegis-field-autofilled");
+      else if (open && bankable(d, key)) {
+        const options = el.tagName === "SELECT"
+          ? Array.from(el.options).map(o => clean(o.textContent)).filter(t => !isPlaceholder(t)) : [];
+        unanswered.push({ q: d.label, options });
+      }
       if (key || d.required) items.push({ label: d.label, required: d.required, filled, el });
     }
 
@@ -728,6 +734,9 @@
         const hit = saved && group.find(r => sameText(clean(labelFor(r)) || r.value, saved));
         if (hit) { hit.click(); filled = true; fromSaved++; }
       }
+      if (!filled && bankable({ label: question, sig }, key)) {
+        unanswered.push({ q: question, options: group.map(r => clean(labelFor(r)) || r.value) });
+      }
       const required = group.some(r => r.required || r.getAttribute("aria-required") === "true") || /\*/.test(rawQ);
       items.push({
         label: question || first.name, required, filled: !!filled, el: first
@@ -736,7 +745,7 @@
 
     lastItems = items;
     const result = summarize(items);
-    result.fromSaved = fromSaved; result.hints = hints;
+    result.fromSaved = fromSaved; result.hints = hints; result.unanswered = unanswered;
     result.items = items.map((i, id) => ({ id, label: i.label, required: i.required, filled: i.filled }));
     return result;
   }
