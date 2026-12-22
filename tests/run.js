@@ -377,6 +377,11 @@ test("City, Country form works", () => {
 });
 test("no location in the header leaves city empty", () => assert.strictEqual(heuristic(sample("github.com/alexsample")).personal.city, ""));
 
+test("a bullet that wraps inside brackets stays one bullet", () => {
+  const text = sample("Pune, India").replace("- Built things", "Built storage features (Ceph\nRBD, LINSTOR), iSCSI and NFS.\nTested them.");
+  assert.strictEqual(JSON.stringify(heuristic(text).work[0].bullets), JSON.stringify(["Built storage features (Ceph RBD, LINSTOR), iSCSI and NFS.", "Tested them."]));
+});
+
 const Eng = load(["autofill-engine.js"]).AegisAutofill;
 test("years with one skill is told apart from total years", () => {
   const spec = s => Eng.isSpecificYearsQuestion(s, "yearsExp");

@@ -321,7 +321,9 @@ const ResumeImport = (() => {
       if (BULLET_RE.test(l)) { out.push(l.replace(BULLET_RE, "")); open = true; continue; }
       const prev = out[out.length - 1] || "";
       // Many PDFs draw the bullet dot as a shape, so no marker reaches the text: join obvious line wraps.
-      const wrapped = prev && !/[.!?]$/.test(prev) && (/^[a-z]/.test(l) || /([,&/(:\u2013\u2014-]|\b(and|or|the|of|for|to|with|a|an|in|on|after|using|including|by))$/i.test(prev));
+      // A bracket left open continues on the next line, whatever that line starts with.
+      const unclosed = prev && prev.split("(").length > prev.split(")").length;
+      const wrapped = unclosed || prev && !/[.!?]$/.test(prev) && (/^[a-z]/.test(l) || /([,&/(:\u2013\u2014-]|\b(and|or|the|of|for|to|with|a|an|in|on|after|using|including|by))$/i.test(prev));
       if ((open || wrapped) && out.length) out[out.length - 1] = (prev + " " + l).trim();
       else out.push(l);
     }

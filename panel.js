@@ -284,6 +284,9 @@ async function loadJob(force = false) {
 function renderJob() {
   $("in-role").value = job.role || "";
   $("in-company").value = job.company || "";
+  // "Detecting…" is only true while the page is being read.
+  $("in-role").placeholder = "Job title";
+  $("in-company").placeholder = "Company name";
   $("in-jd").value = job.text || "";
   $("job-avatar").textContent = (job.company || "?").trim().charAt(0).toUpperCase();
   let host = "";
