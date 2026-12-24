@@ -61,3 +61,24 @@ del.diff-del { background: #fde2e1; color: #991b1b; padding: 0 2px; border-radiu
 .bc-ask { font-size: 12px; font-style: italic; color: #065f46; margin-top: 2px; }
 .bc-actions { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .bc-score { font-size: 12px; color: var(--muted); }
+
+/* where skills went */
+.cov { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cov thead th { font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; padding: 4px 2px; }
+.cov thead th:first-child { text-align: left; }
+.cov tbody th { text-align: left; font-weight: 600; padding: 6px 8px 6px 0; overflow-wrap: anywhere; }
+.cov tbody small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.cov tbody tr { border-top: 1px solid var(--line); }
+.cov td { text-align: center; width: 15%; font-weight: 700; }
+.cov-new { color: var(--accent); background: #eaf3ef; } .cov-was { color: var(--muted); } .cov-no { color: #b9bdb9; }
+.cov-key { font-size: 11px; color: var(--muted); margin-top: 8px; white-space: pre-wrap; }
+.cov { font-size: 13px; } .cov thead th { font-size: 11px; }
+
+/* ATS check */
+.ats-row { display: grid; grid-template-columns: 130px 1fr; gap: 8px; font-size: 13px; padding: 6px 8px 6px 28px; border-top: 1px solid #eee; position: relative; overflow-wrap: anywhere; }
+.ats-row::before { content: "✓"; position: absolute; left: 8px; top: 6px; color: var(--accent); font-weight: 700; }
+.ats-row.warn::before { content: "!"; color: #b77900; } .ats-row.bad::before { content: "✕"; color: #b91c1c; }
+.ats-raw { margin: 10px 0; font-size: 12px; } .ats-raw summary { cursor: pointer; color: var(--muted); }
+.ats-raw pre { white-space: pre-wrap; max-height: 260px; overflow: auto; background: #fafbfa; padding: 8px; border-radius: 6px; margin-top: 6px; }
+.ats-pick { display: inline-block; margin: 6px 0; } .ats-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ats-pick:focus-within { outline: 2px solid var(--accent); }

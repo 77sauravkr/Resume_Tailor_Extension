@@ -96,7 +96,7 @@ const ResumeImport = (() => {
       }
       (await page.getAnnotations()).forEach(a => { if (a.url) links.push(a.url); });
     }
-    return { text: out.filter(Boolean).join("\n"), links };
+    return { text: out.filter(Boolean).join("\n"), links, pages: doc.numPages };
   }
 
   async function readZipEntries(buffer, wantedRe) {
@@ -315,15 +315,20 @@ const ResumeImport = (() => {
   // Join lone bullet markers with the next line and merge wrapped lines into the previous bullet.
   function bulletsOf(lines) {
     const out = [];
-    let open = false;
+    let open = false, last = "";
+    // When the bullets of this block end with a full stop, a long line without one is a line that wrapped.
+    const longest = Math.max(0, ...lines.map(l => l.length)), stops = lines.filter(l => /[.!?]$/.test(l)).length;
+    const wraps = l => stops >= 2 && stops * 2 >= lines.length && l.length >= 70 && l.length >= longest * 0.8 && !/[.!?]$/.test(l);
     for (let l of lines) {
+      const before = last;
+      last = l;
       if (/^[•●▪◦·*]$/.test(l)) { out.push(""); open = true; continue; }
       if (BULLET_RE.test(l)) { out.push(l.replace(BULLET_RE, "")); open = true; continue; }
       const prev = out[out.length - 1] || "";
       // Many PDFs draw the bullet dot as a shape, so no marker reaches the text: join obvious line wraps.
       // A bracket left open continues on the next line, whatever that line starts with.
       const unclosed = prev && prev.split("(").length > prev.split(")").length;
-      const wrapped = unclosed || prev && !/[.!?]$/.test(prev) && (/^[a-z]/.test(l) || /([,&/(:\u2013\u2014-]|\b(and|or|the|of|for|to|with|a|an|in|on|after|using|including|by))$/i.test(prev));
+      const wrapped = unclosed || prev && wraps(before) || prev && !/[.!?]$/.test(prev) && (/^[a-z]/.test(l) || /([,&/(:\u2013\u2014-]|\b(and|or|the|of|for|to|with|a|an|in|on|after|using|including|by))$/i.test(prev));
       if ((open || wrapped) && out.length) out[out.length - 1] = (prev + " " + l).trim();
       else out.push(l);
     }
@@ -423,7 +428,7 @@ const ResumeImport = (() => {
         const tail = head.match(/\s+((?:Code|Live|Demo|GitHub|Link|Website|Source)(?:\s*\|\s*(?:Code|Live|Demo|GitHub|Link|Website|Source))*)\s*$/i);
         if (tail) { labels = tail[1].split("|").map(x => x.trim().toLowerCase()); head = head.slice(0, tail.index); }
         const parts = head.split("|").map(p => p.trim());
-        curProj = { title: parts[0], techStack: parts.slice(1).join(", "), codeUrl: "", liveUrl: "" };
+        curProj = { title: parts[0], techStack: parts.slice(1).map(x => x.replace(/[\s,;]+$/, "")).filter(Boolean).join(", "), codeUrl: "", liveUrl: "" };
         for (const lab of labels) { const u = nextLink(); if (/live|demo|website/.test(lab)) curProj.liveUrl = u; else if (!curProj.codeUrl) curProj.codeUrl = u; else curProj.liveUrl = u; }
       } else projBullets.push(l);
     }
@@ -528,5 +533,5 @@ const ResumeImport = (() => {
     return { profile: merged, mode, warning };
   }
 
-  return { importFile, importText, _heuristic: heuristic };
+  return { importFile, importText, readPdf: pdfText, _heuristic: heuristic };
 })();

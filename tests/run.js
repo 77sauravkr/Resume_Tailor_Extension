@@ -175,58 +175,211 @@ test("a different kind of testing is still added", () => {
   assert.ok(/Integration Testing/.test(out.skills.map(l => l.items).join(", ")));
 });
 
-// ---- skills worked into experience bullets and projects
+// ---- skills written into experience and projects: only where the user said they used them
+const S = require("../skill-uses.js");
+const { isTool, techSpans } = require("../ai-service.js");
 const mkResume = () => ({
+  name: "Alex Sample", summary: "Engineer at Example Corp building web services.",
   skills: [{ category: "Tools", items: "AWS, Git" }],
-  experience: [{ role: "Engineer", company: "Example Corp", bullets: ["Deployed backend services on AWS for 3 teams", "Wrote unit tests for the billing module", "Built REST APIs in Node.js for orders"] }],
-  projects: [{ title: "Shop", techStack: "React, Node.js, MongoDB", bullets: ["Built a storefront UI with React and Redux", "Designed MongoDB schemas for products"] }]
+  experience: [{ role: "Engineer", company: "Example Corp", bullets: ["Deployed backend services on AWS for 3 teams", "Wrote unit tests for the billing module", "Built REST APIs in Spring Boot for orders"] },
+    { role: "Intern", company: "Demo Labs", bullets: ["Developed React.js pages for the admin dashboard", "Fixed production issues in the reports screen"] }],
+  projects: [{ title: "Shop", techStack: "React, Node.js, MongoDB", bullets: ["Built a storefront UI with React and Redux", "Stored messages in MongoDB and added search"] }]
 });
-const weave = (add, mode, status = {}) => { const ai = new AIService({}), r = mkResume(); ai._weave(r, { add }, { mode, status }); return r; };
-const allBullets = r => [...r.experience, ...r.projects].flatMap(e => e.bullets).join(" | ");
-test("All mode joins a keyword to a technology the bullet already names", () => {
-  const r = weave(["Docker"], "all"); assert.ok(/on AWS and Docker/.test(r.experience[0].bullets[0]), allBullets(r));
-  assert.strictEqual(r.placements[0].term, "Docker"); assert.strictEqual(r.placements[0].where, "Example Corp");
+const usedAt = (...pairs) => { const P = S.places(mkResume()); return pairs.reduce((u, [term, label]) => S.togglePlace(u, term, P.find(p => p.label === label)), {}); };
+const tailor = (add, uses = {}, opts = {}) => new AIService({}).tailorResume(opts.jd || add.join(", ") + ", AWS", opts.resume || mkResume(), "SDE", "Acme", add, { uses, ...opts });
+const plainOf = e => e.bullets.map(b => b.replace(/\*\*/g, "")), allBullets = r => [...r.experience, ...r.projects].flatMap(plainOf).join(" | ");
+const jobOf = (r, c) => r.experience.find(e => e.company === c);
+
+test("a tool goes into the job where it was used, next to a tool of the same kind", async () => {
+  const r = await tailor(["Docker"], usedAt(["Docker", "Example Corp"]));
+  assert.ok(plainOf(jobOf(r, "Example Corp")).includes("Deployed backend services on AWS and Docker for 3 teams"), allBullets(r));
+  assert.strictEqual(JSON.stringify(r.placements), JSON.stringify([{ term: "Docker", kind: "experience", where: "Example Corp" }]));
 });
-test("Safe mode only works in keywords the resume already backs", () => {
-  assert.ok(!/Docker/.test(allBullets(weave(["Docker"], "safe", { Docker: "quick" }))));
-  assert.ok(/Docker/.test(allBullets(weave(["Docker"], "safe", { Docker: "related" }))));
-  assert.ok(!/Docker/.test(allBullets(weave(["Docker"], "safe", {}))), "no status, nothing woven");
+test("a tool the user did not confirm never reaches a job or project, in any mode", async () => {
+  for (const mode of ["safe", "all"]) {
+    const r = await tailor(["Docker", "Kafka", "Redis"], {}, { mode, status: { Docker: "related" } });
+    assert.strictEqual(r.placements.length, 0); assert.ok(!/Docker|Kafka|Redis/.test(allBullets(r) + r.projects[0].techStack), allBullets(r));
+    assert.ok(/Docker/.test(r.skills.map(l => l.items).join()));
+  }
 });
-test("a project's tech stack grows when its stack holds the same kind of tool", () => {
-  const r = weave(["Redis"], "all"); assert.ok(/Redis/.test(r.projects[0].bullets[1]), allBullets(r)); assert.ok(/MongoDB, Redis/.test(r.projects[0].techStack), r.projects[0].techStack);
+test("a skill that was only learned stays in Skills and Summary", async () => {
+  const r = await tailor(["Docker"], S.toggleLearned({}, "Docker"));
+  assert.strictEqual(r.placements.length, 0); assert.ok(/familiar with Docker/i.test(r.summary), r.summary);
+  assert.ok(/only learned/.test(r.coverage.find(c => c.term === "Docker").why));
 });
-test("a keyword with no matching work is left to Skills and Summary", () => {
-  const r = weave(["Kafka"], "all"); assert.ok(!/Kafka/.test(allBullets(r))); assert.strictEqual(r.placements.length, 0);
+test("whole names stay whole: no 'Spring and GraphQL Boot', no 'React and TypeScript.js'", async () => {
+  const r = await tailor(["GraphQL", "TypeScript"], usedAt(["GraphQL", "Example Corp"], ["TypeScript", "Demo Labs"]));
+  assert.ok(plainOf(jobOf(r, "Example Corp")).includes("Built REST APIs in Spring Boot and GraphQL for orders"), allBullets(r));
+  assert.ok(plainOf(jobOf(r, "Demo Labs")).includes("Developed React.js and TypeScript pages for the admin dashboard"), allBullets(r));
 });
-test("a keyword already on the resume is not repeated", () => {
-  const r = weave(["AWS"], "all"); assert.ok(!/AWS and AWS/.test(allBullets(r))); assert.strictEqual(r.placements.length, 0);
+test("a second action keeps its own place: 'MongoDB and Redis, and added search'", async () => {
+  const r = await tailor(["Redis"], usedAt(["Redis", "Shop"]));
+  assert.ok(plainOf(r.projects[0]).includes("Stored messages in MongoDB and Redis, and added search"), allBullets(r));
+  assert.ok(/Redis/.test(r.projects[0].techStack), r.projects[0].techStack);
 });
-test("the 'using X' form is All mode only and needs the same kind of work", () => {
-  const r = weave(["Jest"], "all"); assert.ok(/unit tests for the billing module using Jest/.test(r.experience[0].bullets[1]), allBullets(r));
-  assert.ok(!/Jest/.test(allBullets(weave(["Jest"], "safe", { Jest: "related" }))), "Safe needs a named tool, not just the same topic");
+test("inside a list the tool joins the list", async () => {
+  const r = await tailor(["TypeScript"], usedAt(["TypeScript", "Shop"]));
+  assert.ok(plainOf(r.projects[0]).includes("Built a storefront UI with React, TypeScript and Redux"), allBullets(r));
 });
-test("a practice like Unit Testing is never added as 'using Unit Testing'", () => {
-  const r = weave(["Unit Testing"], "all"); assert.ok(!/using Unit Testing/i.test(allBullets(r)), allBullets(r));
+test("a measured result or a migration is never credited to another tool", async () => {
+  const resume = mkResume(); resume.experience[0].bullets = ["Cut MySQL query time by 40% for reports", "Migrated the orders database from MySQL to MongoDB"];
+  const r = await tailor(["PostgreSQL"], usedAt(["PostgreSQL", "Example Corp"]), { resume });
+  assert.ok(!/PostgreSQL/.test(allBullets(r)), allBullets(r)); assert.ok(/states a result/.test(r.coverage.find(c => c.term === "PostgreSQL").why));
 });
-test("a rewritten bullet never wraps past one printed line", () => {
-  const ai = new AIService({}), r = mkResume(); r.experience[0].bullets[0] = "Deployed backend services on AWS for the payments, orders, inventory, billing, support and reporting teams worldwide";
-  ai._weave(r, { add: ["Docker"] }, { mode: "all" }); assert.strictEqual(r.experience[0].bullets[0].length < 119, true); assert.ok(!/Docker/.test(r.experience[0].bullets[0]));
+test("a practice is written where a bullet already describes it", async () => {
+  const r = await tailor(["Debugging"]);
+  assert.ok(plainOf(jobOf(r, "Demo Labs")).includes("Debugged and fixed production issues in the reports screen"), allBullets(r));
+  assert.ok(!/Agile/.test(allBullets(await tailor(["Agile"]))), "Agile needs the user's word");
+  assert.ok(/in an Agile team/.test(allBullets(await tailor(["Agile"], usedAt(["Agile", "Demo Labs"])))));
 });
-test("one keyword per bullet and at most two bullets per job", () => {
-  const ai = new AIService({}), r = mkResume();
-  r.experience[0].bullets = ["Deployed services on AWS", "Ran jobs on Azure", "Managed GCP projects", "Shipped to Linux servers"];
-  ai._weave(r, { add: ["Docker", "Kubernetes", "Terraform", "Jenkins"] }, { mode: "all" });
-  assert.ok(r.placements.filter(p => p.where === "Example Corp").length <= 2, JSON.stringify(r.placements));
-  r.experience[0].bullets.forEach(b => assert.ok(!/Docker.*Kubernetes|Kubernetes.*Terraform/.test(b), b));
+test("a rewritten bullet never wraps past one printed line, and the reason is given", async () => {
+  const resume = mkResume(); resume.experience[0].bullets = ["Deployed backend services on AWS for the payments, orders, inventory, billing, support and reporting teams worldwide"];
+  const r = await tailor(["Docker"], usedAt(["Docker", "Example Corp"]), { resume });
+  assert.ok(!/Docker/.test(allBullets(r))); assert.ok(/already full/.test(r.coverage.find(c => c.term === "Docker").why));
 });
-test("tailoring with no AI key works keywords in too", () => {
-  const ai = new AIService({}), r = mkResume();
-  return ai.tailorResume("We need Docker on AWS and Node.js", r, "SDE", "Acme", ["Docker"], { mode: "all", status: {} }).then(out => {
-    assert.ok(/AWS and Docker/.test(out.experience[0].bullets[0].replace(/\*\*/g, "")), out.experience[0].bullets[0]); assert.strictEqual(out.bulletCount, undefined);
-    assert.strictEqual(out.experience[0].bullets.length, 3);
-  });
+test("one new skill per bullet, at most three per job, and numbers never change", async () => {
+  const resume = mkResume(); resume.experience[0].bullets = ["Deployed services on AWS", "Ran jobs on Azure", "Managed GCP projects", "Shipped releases to Linux servers", "Served 12 teams"];
+  const add = ["Docker", "Kubernetes", "Terraform", "Jenkins"], r = await tailor(add, usedAt(...add.map(t => [t, "Example Corp"])), { resume });
+  const b = plainOf(jobOf(r, "Example Corp")); assert.ok(r.placements.length === 3, JSON.stringify(r.placements));
+  b.forEach(x => assert.ok(add.filter(t => x.includes(t)).length <= 1, x)); assert.ok(b.includes("Served 12 teams"));
+});
+test("coverage says where each skill went and why not", async () => {
+  const r = await tailor(["Docker", "Kafka"], usedAt(["Docker", "Example Corp"]), { terms: ["AWS", "Docker", "Kafka", "Terraform"], status: { Terraform: "missing" } });
+  const c = Object.fromEntries(r.coverage.map(x => [x.term, x]));
+  assert.strictEqual(c.AWS.experience, 1); assert.strictEqual(c.Docker.experience, 2); assert.strictEqual(c.Docker.skills, 2); assert.strictEqual(c.Docker.why, "");
+  assert.ok(/Not confirmed/.test(c.Kafka.why)); assert.ok(/Skipped/.test(c.Terraform.why));
+});
+test("tailoring never drops a skill the resume already lists", async () => {
+  const resume = mkResume(); resume.skills = [{ category: "Tools", items: "AWS, Git, Linux, Jenkins, Ansible, Terraform, Grafana, Prometheus, Kubernetes, Docker, Bitbucket, Confluence, Postman, Jira" }];
+  const r = await tailor(["Kafka"], {}, { resume }); assert.ok(/Jira/.test(r.skills[0].items), r.skills[0].items);
 });
 
+test("a job keyword that only the old summary mentioned is kept in the new one", async () => {
+  const resume = mkResume(); resume.summary = "Engineer at Example Corp. Strong in debugging and problem solving."; resume.experience[1].bullets.pop();
+  const r = await tailor(["Docker"], {}, { resume, jd: "Debugging, Docker, AWS, Git, React.js, Spring Boot, REST APIs, Unit Testing" });
+  assert.ok(/debugging/i.test(r.summary), r.summary);
+});
+
+// ---- answers to "where did you use it?"
+test("a tap adds a place, a second tap removes it, and 'only learned' excludes places", () => {
+  const [corp, labs] = S.places(mkResume()); let u = S.togglePlace({}, "Node.js", corp);
+  assert.strictEqual(S.state(u, "NodeJS"), "used"); u = S.togglePlace(u, "node.js", labs); assert.strictEqual(S.get(u, "Node.js").places.length, 2);
+  u = S.toggleLearned(u, "Node.js"); assert.strictEqual(S.state(u, "Node.js"), "learned"); assert.strictEqual(S.find(mkResume(), u, "Node.js").length, 0);
+  u = S.toggleLearned(u, "Node.js"); assert.strictEqual(S.state(u, "Node.js"), ""); assert.strictEqual(Object.keys(u).length, 0);
+  assert.strictEqual(S.state({}, "constructor"), "");
+});
+test("an answer survives a changed job title, but not when the company is there twice", () => {
+  const u = usedAt(["Docker", "Example Corp"]), r = mkResume(); r.experience[0].role = "Senior Engineer";
+  assert.strictEqual(S.find(r, u, "Docker").length, 1);
+  r.experience.push({ role: "Lead", company: "Example Corp", bullets: [] }); assert.strictEqual(S.find(r, u, "Docker").length, 0);
+});
+
+// ---- vocabulary
+test("the wider skill list is recognised, and look-alike words are not", () => {
+  const ai = new AIService({});
+  const jd = "Kafka, Helm, ArgoCD, Datadog, Splunk, EKS, Hibernate, NestJS, Webpack, OpenStack, Ceph, SAN, iSCSI, KVM, Regression Testing, TestNG, LangChain, RAG, SQL Server, MariaDB, k8s, Postgres and RESTful services";
+  const got = ai.termsIn(jd);
+  for (const t of ["Helm", "ArgoCD", "Datadog", "Splunk", "EKS", "Hibernate", "NestJS", "Webpack", "OpenStack", "Ceph", "SAN", "iSCSI", "KVM", "Regression Testing", "TestNG", "LangChain", "RAG", "SQL Server", "MariaDB", "Kubernetes", "PostgreSQL", "REST APIs"]) assert.ok(got.includes(t), t + " missing: " + got);
+  assert.strictEqual(ai.termsIn("You excel at the helm of our go to market team in San Jose. We spark ideas, express care and R&D matters.").join(), "");
+  assert.ok(!ai.termsIn("Spring Boot").includes("Spring")); assert.ok(!ai.termsIn("SQL Server").includes("SQL"));
+});
+test("a shared last word counts: 'Unit, Integration and Performance Testing'", () => {
+  const ai = new AIService({}), line = "Unit, Integration, Automation and Performance Testing";
+  for (const t of ["Unit Testing", "Integration Testing", "Performance Testing", "Test Automation"]) assert.ok(ai.hasTerm(line, t), t);
+  assert.ok(!ai.hasTerm(line, "Load Testing"));
+});
+test("tools and practices are told apart, also for names not in the list", () => {
+  for (const t of ["Docker", "Git", "SAN", "Kibana", "Acme Queue"]) assert.ok(isTool(t), t);
+  for (const t of ["Agile", "REST APIs", "Unit Testing", "distributed systems design"]) assert.ok(!isTool(t), t);
+  assert.strictEqual(techSpans("Built with Spring Boot, React.js and C++").map(x => x.term).join(), "Spring Boot,React.js,C++");
+});
+
+// ---- AI replies are checked before they reach the resume
+const withAi = reply => { const ai = new AIService({ geminiKeys: ["k"] }); ai._callWithFallback = async p => { ai.prompt = p; return JSON.stringify(reply(mkResume())); }; return ai; };
+const aiTailor = (ai, add, uses) => ai.tailorResume(add.join(", ") + ", AWS, Spring Boot", mkResume(), "SDE", "Acme", add, { uses });
+test("AI may write a confirmed skill into that job, naturally", async () => {
+  const ai = withAi(r => { r.experience[0].bullets[0] = "Deployed backend services on AWS with Docker for 3 teams"; return r; });
+  const r = await aiTailor(ai, ["Docker"], usedAt(["Docker", "Example Corp"]));
+  assert.ok(plainOf(jobOf(r, "Example Corp")).includes("Deployed backend services on AWS with Docker for 3 teams"), allBullets(r));
+  assert.ok(/Docker -> experience\[0\]/.test(ai.prompt), "the prompt names the place");
+});
+test("AI may not write it into another job, change a number, or add an unconfirmed tool", async () => {
+  const ai = withAi(r => { r.experience[0].bullets[0] = "Deployed backend services on AWS with Kafka for 3 teams"; r.experience[0].bullets[2] = "Built 12 REST APIs in Spring Boot for orders"; r.experience[1].bullets[0] = "Developed React.js pages with Docker for the admin dashboard"; return r; });
+  const r = await aiTailor(ai, ["Docker", "Kafka"], usedAt(["Docker", "Example Corp"])), t = allBullets(r);
+  assert.ok(!/Kafka/.test(t), t); assert.ok(!/12 REST/.test(t), t); assert.ok(!/Docker/.test(plainOf(jobOf(r, "Demo Labs")).join()), t);
+  assert.ok(/AWS and Docker/.test(t), "the rules place it when the AI's line is refused: " + t);
+});
+test("what the AI skipped is still written by the rules", async () => {
+  const r = await aiTailor(withAi(r => r), ["Docker"], usedAt(["Docker", "Example Corp"])); assert.ok(/AWS and Docker/.test(allBullets(r)), allBullets(r));
+});
+test("a recruiter note fits LinkedIn's 200 characters and flags invented numbers", async () => {
+  const ai = new AIService({ geminiKeys: ["k"] }); ai._callWithFallback = async p => { ai.prompt = p; return "Hi, I build REST APIs in Spring Boot at Example Corp and saw the SDE role at Acme. I have 9 years of experience with it. " + "I would love to talk about the team and the work you do there. ".repeat(4); };
+  const m = await ai.generateOutreach("Spring Boot, AWS", mkResume(), { role: "SDE", company: "Acme", to: "recruiter", format: "note" });
+  assert.ok(m.text.length <= 200 && /\.$/.test(m.text), m.text.length + m.text); assert.strictEqual(m.check.join(), "9"); assert.ok(/connection note/.test(ai.prompt));
+  assert.ok(/refer/.test((await ai.generateOutreach("x", mkResume(), { to: "referral", format: "email" }), ai.prompt)));
+});
+
+
+// ---- import: a wrapped line belongs to its bullet
+test("import joins a wrapped line that starts with a number or a capital, but keeps separate bullets", () => {
+  const head = "Alex Sample\nalex@example.com\nExperience\nEngineer Jan 2023 - Present\nExample Corp, Austin\n";
+  const bullets = t => heuristic(head + t).work[0].bullets;
+  const a = bullets("Rebuilt the photo search page for the city library website, where the new index returned results in about\n30 seconds less than before.\nBuilt booking screens for the city library using plain JavaScript and Python, covering Rooms, Desks, Meeting\nTables, and Lockers.\nWrote automated tests for the nightly build.");
+  assert.strictEqual(a.length, 3, JSON.stringify(a)); assert.ok(/about 30 seconds/.test(a[0])); assert.ok(/Meeting Tables, and Lockers\.$/.test(a[1]));
+  const b = bullets("Built booking screens for the city library using plain JavaScript for all of the Austin and Dallas offices\nWrote automated tests for the nightly build and the release build of all the company products\nMoved reports to a nightly job");
+  assert.strictEqual(b.length, 3, "bullets without full stops stay apart: " + JSON.stringify(b));
+});
+
+// ---- skill gap report
+const Gap = require("../skill-gap.js"), Ats = require("../ats-check.js"), Trk = require("../tracker-store.js");
+test("skill gaps: counts jobs, not mentions, and leaves out jobs without text", () => {
+  const apps = [{ company: "A", jobSkills: ["Docker", "Java", "Docker"] }, { company: "B", jobSkills: ["Docker"] }, { company: "C", resumeId: "r1" }, { company: "D" }];
+  const r = Gap.report({ apps, history: [{ id: "r1", jd: "old text" }], termsIn: t => (t === "old text" ? ["Docker", "Kafka"] : []), has: t => t === "Java", state: t => (t === "Kafka" ? "learned" : "") });
+  assert.strictEqual(r.counted, 3); assert.strictEqual(r.uncounted, 1);
+  assert.strictEqual(r.missing.map(x => x.skill + x.jobs).join(), "Docker3,Kafka1"); assert.strictEqual(r.missing[0].percent, 100);
+  assert.strictEqual(r.missing[1].state, "learned"); assert.strictEqual(r.have.map(x => x.skill).join(), "Java");
+});
+test("skill gaps: no jobs gives an empty report", () => { const r = Gap.report({ termsIn: () => [], has: () => false }); assert.strictEqual(r.counted + r.missing.length + r.have.length, 0); });
+
+// ---- ATS check: it must notice what is wrong, not only pass good files
+const atsResume = { name: "Alex Sample", contact: { email: "alex@example.com", phone: "+1 555-010-0200" }, skills: [{ category: "Tools", items: "Git, C++, Node.js" }],
+  experience: [{ role: "Engineer", company: "Example Corp", date: "Jan 2023 \u2013 Present", bullets: ["Built **REST** APIs for orders"] }], projects: [], education: [{ institution: "Example University", degree: "B.S.", date: "2018 \u2013 2022" }] };
+const atsText = "Alex Sample\nalex@example.com | +1 555-010-0200\nEngineer Jan 2023 - Present\nExample Corp\nBuilt REST APIs\nfor orders\nExample University 2018 - 2022 B.S.\nTools: Git, C++, Node.js";
+const atsParsed = { personal: { firstName: "Alex", lastName: "Sample", email: "alex@example.com", phone: "5550100200" }, work: [{ title: "Engineer", company: "Example Corp", start: "2023-01" }], education: [{ school: "Example University", start: "2018" }], skillGroups: [{}] };
+const level = (r, name) => r.rows.find(x => x.name === name)?.level;
+test("ATS check: a clean file passes, also with wrapped lines and other dashes", () => {
+  const r = Ats.check(atsResume, { text: atsText, pages: 1 }, atsParsed); assert.strictEqual(r.ok, r.total, JSON.stringify(r.rows));
+});
+test("ATS check: a lost skill, bullet, email, job date, page count and character are each reported", () => {
+  const at = (from, to, parsed = atsParsed, pages = 1) => Ats.check(atsResume, { text: atsText.replace(from, to), pages }, parsed);
+  assert.strictEqual(level(at("C++", "C"), "Skills"), "bad"); assert.strictEqual(level(at("for orders", ""), "Bullet points"), "bad");
+  assert.strictEqual(level(at("alex@example.com", "", { ...atsParsed, personal: {} }), "Email"), "bad"); assert.strictEqual(level(at("Jan 2023", "Jan"), "Work experience"), "bad");
+  assert.strictEqual(level(at("x", "x", atsParsed, 2), "Pages"), "warn"); assert.strictEqual(level(at("Tools", "\uFFFD Tools"), "Characters"), "warn");
+});
+test("ATS check: text that is there but not understood is a warning, not a failure", () => {
+  const r = Ats.check(atsResume, { text: atsText, pages: 1 }, { personal: {}, work: [], education: [], skillGroups: [] });
+  for (const n of ["Name", "Email", "Phone", "Work experience", "Education", "Skills"]) assert.strictEqual(level(r, n), "warn", n);
+});
+
+test("ATS check: lines hidden to fit one page are named as such, not as unreadable", () => {
+  const more = { ...atsResume, experience: [{ ...atsResume.experience[0], bullets: [...atsResume.experience[0].bullets, "Moved reports to a nightly job"] }] };
+  assert.strictEqual(level(Ats.check(more, { text: atsText, pages: 1 }, atsParsed), "Bullet points"), "bad");
+  const r = Ats.check(more, { text: atsText, pages: 1 }, atsParsed, ["Moved reports to a nightly job"]);
+  assert.strictEqual(level(r, "Bullet points"), "ok"); assert.strictEqual(level(r, "Left out"), "warn");
+});
+
+// ---- job skills and messages are kept with the job
+test("job skills are stored with a saved or tailored job, and a later save without text keeps them", () => {
+  let st = Trk.applyToJob({}, { company: "Acme", role: "SDE", url: "https://a.example.com/1", jobSkills: ["Docker"] }, "Saved");
+  st = Trk.applyToJob(st, { company: "Acme", role: "SDE", url: "https://a.example.com/1" }, "Applied");
+  assert.strictEqual(st.applications.length, 1); assert.strictEqual(st.applications[0].jobSkills.join(), "Docker"); assert.strictEqual(st.applications[0].status, "Applied");
+});
+test("messages: one per job and kind", () => {
+  const job = { company: "Acme", role: "SDE", url: "https://a.example.com/1" };
+  let l = Trk.putMessage([], { ...job, kind: "recruiter-note", text: "one" }); l = Trk.putMessage(l, { ...job, kind: "referral-email", text: "two" }); l = Trk.putMessage(l, { ...job, kind: "recruiter-note", text: "three" });
+  assert.strictEqual(l.length, 2); assert.strictEqual(Trk.findMessage(l, "recruiter-note", job).text, "three"); assert.strictEqual(Trk.findMessage(l, "referral-email", job).text, "two");
+  assert.ok(!Trk.findMessage(l, "recruiter-note", { company: "Beta", role: "SDE", url: "https://b.example.com/1" }));
+});
 
 // ---- cover letters are per job and use a small prompt
 test("a cover letter is found only for the job it was written for", () => {

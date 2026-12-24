@@ -20,22 +20,91 @@ const TECH_TERMS = [
   "Test Automation", "Automation Frameworks", "Test Plans", "Test Cases", "Software Testing", "Quality Assurance", "QA", "Performance Testing",
   "Design Patterns", "Troubleshooting", "Scalability", "Concurrency", "Multithreading", "Object-Oriented Design", "API Design", "Cloud Infrastructure",
   "Monitoring", "Logging", "Load Balancing", "Caching", "Message Queues", "Event-Driven", "Serverless", "Lambda", "S3", "EC2", "Pytest", "Cypress", "Playwright",
-  "Maven", "Gradle", "Bitbucket", "GitLab", "Linux", "Shell Scripting", "Data Modeling", "ETL", "Big Data", "Statistics", "Excel", "Tableau", "Power BI"
+  "Maven", "Gradle", "Bitbucket", "GitLab", "Shell Scripting", "Data Modeling", "ETL", "Big Data", "Statistics", "Excel", "Tableau", "Power BI",
+  // cloud, platform, monitoring
+  "Helm", "ArgoCD", "CloudFormation", "CloudWatch", "ECS", "EKS", "AKS", "GKE", "SQS", "SNS", "IAM", "Kinesis", "Azure DevOps", "OpenShift", "Rancher", "Podman", "Istio", "Pulumi",
+  "HashiCorp Vault", "CircleCI", "Travis CI", "TeamCity", "Datadog", "New Relic", "Splunk", "Kibana", "ELK Stack", "OpenTelemetry", "Jaeger", "PagerDuty", "Nagios", "Zabbix",
+  "Heroku", "Vercel", "Netlify", "Cloudflare", "Firebase", "Supabase", "PowerShell", "Windows Server", "Infrastructure as Code", "GitOps", "Site Reliability Engineering",
+  "Observability", "High Availability", "Disaster Recovery", "Incident Management", "Root Cause Analysis", "Performance Optimization", "TCP/IP", "DNS", "VPN", "Firewalls",
+  // storage, virtualization
+  "SAN", "NAS", "iSCSI", "Fibre Channel", "NVMe", "NVMe/TCP", "NVMe-oF", "Ceph", "NFS", "ZFS", "RAID", "GlusterFS", "MinIO", "Object Storage", "Block Storage", "Distributed Storage",
+  "Software-Defined Storage", "KVM", "VMware", "Hyper-V", "Proxmox", "OpenStack", "CloudStack", "Virtualization",
+  // data
+  "Oracle Database", "SQL Server", "MariaDB", "SQLite", "Neo4j", "Memcached", "BigQuery", "Redshift", "Databricks", "dbt", "Hive", "Flink", "PySpark", "ClickHouse", "Cosmos DB", "Firestore",
+  "Looker", "Matplotlib", "Data Warehousing", "Data Pipelines", "Data Analysis", "Data Science", "Stored Procedures", "Query Optimization",
+  // backend, frontend, mobile
+  "Hibernate", "JPA", "Spring Security", "Spring Cloud", "NestJS", "Laravel", "Ruby on Rails", "ASP.NET", "Entity Framework", "SQLAlchemy", "Prisma", "Celery", "Tomcat", "Swagger", "OpenAPI", "SOAP",
+  "Protobuf", "Perl", "Dart", "MATLAB", "Objective-C", "Elixir", "Groovy", "Vite", "Webpack", "Material UI", "Bootstrap", "jQuery", "Sass", "Svelte", "Nuxt.js", "Storybook", "Figma", "WebRTC",
+  "Responsive Design", "SwiftUI", "Jetpack Compose", "Domain-Driven Design", "Clean Architecture", "SOLID", "SSO", "SAML", "RBAC", "Encryption", "OWASP", "Embedded Systems", "IoT",
+  // testing
+  "Regression Testing", "API Testing", "Manual Testing", "Functional Testing", "End-to-End Testing", "Load Testing", "Smoke Testing", "Security Testing", "Penetration Testing", "BDD",
+  "Appium", "TestNG", "Cucumber", "Mocha", "Vitest", "JMeter", "k6", "Gatling", "Robot Framework", "REST Assured", "Mockito", "Puppeteer", "SonarQube", "TestRail",
+  // ai
+  "RAG", "LangChain", "LangGraph", "LlamaIndex", "Hugging Face", "Prompt Engineering", "Fine-Tuning", "Computer Vision", "Embeddings", "Vector Databases", "AI Agents", "MCP", "MLOps", "MLflow",
+  "Kubeflow", "SageMaker", "Vertex AI", "Azure OpenAI", "Keras", "XGBoost", "Reinforcement Learning", "Feature Engineering", "A/B Testing", "CUDA", "Jupyter",
+  // ways of working
+  "Kanban", "Confluence", "Version Control", "Pair Programming", "Salesforce", "ServiceNow", "SAP"
 ];
 
-const ALIASES = { "golang": "Go", "react": "React.js", "reactjs": "React.js", "node": "Node.js", "nodejs": "Node.js", "express": "Express.js", "js": "JavaScript", "ts": "TypeScript", "rest api": "REST APIs", "restful": "REST APIs", "k8s": "Kubernetes", "postgres": "PostgreSQL", "ml": "Machine Learning" };
+const ALIASES = { "golang": "Go", "react": "React.js", "reactjs": "React.js", "node": "Node.js", "nodejs": "Node.js", "express": "Express.js", "js": "JavaScript", "ts": "TypeScript", "rest api": "REST APIs", "k8s": "Kubernetes", "postgres": "PostgreSQL", "ml": "Machine Learning",
+  "restful": "REST APIs", "nextjs": "Next.js", "vue.js": "Vue", "vuejs": "Vue", "nest.js": "NestJS", "argo cd": "ArgoCD", "mssql": "SQL Server", "elk": "ELK Stack", "k8": "Kubernetes",
+  "tailwind": "Tailwind CSS", "e2e testing": "End-to-End Testing", "llms": "LLM", "genai": "Generative AI", "gen ai": "Generative AI", "iac": "Infrastructure as Code", "sre": "Site Reliability Engineering",
+  "finetuning": "Fine-Tuning", "vector database": "Vector Databases", "ai agent": "AI Agents", "microservice": "Microservices", "design pattern": "Design Patterns", "data pipeline": "Data Pipelines" };
+// Other spellings that are safe to look for in a job post ("node" or "ml" alone are too vague).
+const JD_ALIASES = ["reactjs", "nodejs", "nextjs", "vuejs", "vue.js", "nest.js", "rest api", "restful", "k8s", "postgres", "argo cd", "mssql", "tailwind", "e2e testing", "llms", "genai", "gen ai",
+  "vector database", "ai agent", "microservice", "design pattern", "data pipeline"];
 
 const esc = s => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-const CASE_SENSITIVE = new Set(["Go", "R", "C", "Swift", "Rust", "Ruby", "Scala", "Spring", "Express", "Jest", "Kotlin", "Flutter"]);
-const termRe = t => new RegExp(`(^|[^A-Za-z0-9_+#])${esc(t)}(?![A-Za-z0-9_+#])`, CASE_SENSITIVE.has(t) ? "" : "i");
-// Drop "Spring" when "Spring Boot" is also present, etc.
-const dropShorter = list => list.filter(t => !list.some(u => u !== t && u.toLowerCase().startsWith(t.toLowerCase()) && /[\s.]/.test(u[t.length] || "")));
+// Words that also mean something else in plain English ("at the helm", "excel at", "San Jose") only count with this exact spelling.
+const CASE_SENSITIVE = new Set(["Go", "R", "C", "Swift", "Rust", "Ruby", "Scala", "Spring", "Express", "Jest", "Kotlin", "Flutter", "Excel", "Spark", "Helm", "SAN", "NAS", "RAID", "IAM", "ECS", "SNS",
+  "Hive", "Flink", "dbt", "Dart", "Perl", "Elixir", "Groovy", "Vite", "Bootstrap", "Sass", "SOAP", "SOLID", "RAG", "MCP", "SAP", "Celery", "Tomcat", "Cucumber", "Mocha", "Puppeteer", "Prisma", "Rancher", "Looker", "Heroku"]);
+// "Go to market" and "R&D" are not languages.
+const NOT_AFTER = { Go: "|[- ]to\\b|[- ]live\\b|[- ]above\\b", R: "|\\s?&" };
+const RE_CACHE = new Map();
+const termRe = t => {
+  if (!RE_CACHE.has(t)) RE_CACHE.set(t, new RegExp(`(^|[^A-Za-z0-9_+#${t === "R" ? "&" : ""}])${esc(t)}(?![A-Za-z0-9_+#]${NOT_AFTER[t] || ""})`, CASE_SENSITIVE.has(t) ? "" : "i"));
+  return RE_CACHE.get(t);
+};
+// Longest names first, so "Spring Boot" is one name and never "Spring" plus a loose "Boot".
+const LONGEST_FIRST = [...new Set([...TECH_TERMS, ...JD_ALIASES])].sort((a, b) => b.length - a.length);
+// Every technology named in a text, as whole names with their position.
+function techSpans(text) {
+  let rest = String(text || "");
+  const out = [];
+  for (const t of LONGEST_FIRST) {
+    for (let m; (m = termRe(t).exec(rest));) {
+      const start = m.index + m[1].length, end = m.index + m[0].length;
+      out.push({ term: canon(t), start, end });
+      rest = rest.slice(0, start) + "\u0001".repeat(end - start) + rest.slice(end);
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
 // Same skill, different wording in a resume (DSA = data structures + algorithms, etc.)
 const ALT = { "html": ["html5"], "css": ["css3"], "data structures": ["dsa"], "algorithms": ["dsa"], "object-oriented design": ["oop", "object-oriented", "object oriented"], "object-oriented programming": ["oop"],
-  "debugging": ["debug"], "troubleshooting": ["debug", "troubleshoot"], "unit testing": ["unit test"], "test automation": ["automation test"], "software testing": ["testing", "tests"],
+  "debugging": ["debug", "debugged"], "troubleshooting": ["debug", "debugged", "troubleshoot", "troubleshot"], "unit testing": ["unit test", "unit tests"], "integration testing": ["integration test", "integration tests"],
+  "test automation": ["automation test", "automated test", "automated tests", "automated testing"], "software testing": ["testing", "tests"], "code review": ["code reviews"], "caching": ["cache", "cached"],
+  "end-to-end testing": ["end-to-end tests", "e2e tests"], "regression testing": ["regression tests"], "load testing": ["load tests"], "performance optimization": ["performance tuning"],
   "rest apis": ["rest api", "restful"], "microservices": ["microservice"], "cloud computing": ["cloud"], "operating systems": ["os,", " os "], "api design": ["rest api"] };
-// Named tools/languages/clouds: these may go in Skills and Summary but never into a bullet (that would claim work not done).
-const TOOLISH = /^(java|python|go|c|c\+\+|c#|rust|kotlin|swift|ruby|php|scala|r|typescript|javascript|sql|bash|aws|gcp|azure|docker|kubernetes|terraform|ansible|jenkins|ci\/cd|github actions|gitlab|bitbucket|maven|gradle|kafka|rabbitmq|redis|elasticsearch|mongodb|mysql|postgresql|dynamodb|cassandra|snowflake|spark|hadoop|airflow|react|react\.js|angular|vue|next\.js|node\.js|express|django|flask|fastapi|spring|spring boot|\.net|graphql|grpc|selenium|jest|junit|pytest|cypress|playwright|postman|jira|linux|unix|nginx|prometheus|grafana|lambda|ec2|s3|tableau|power bi|excel|tensorflow|pytorch|scikit-learn|pandas|numpy|openai|android|ios|flutter|react native|redux|tailwind css|html|css)$/i;
+// Practices and concepts. Everything else in the list above is a named tool: writing a tool into a job or project claims
+// it was used there, so that needs the user's word (see skill-uses.js). A practice may also go where a bullet already describes it.
+const PRACTICES = new Set(["rest", "rest apis", "microservices", "nosql", "machine learning", "deep learning", "nlp", "llm", "generative ai", "agile", "scrum", "tdd", "unit testing", "integration testing", "system design",
+  "distributed systems", "data structures", "algorithms", "oop", "object-oriented programming", "dbms", "operating systems", "networking", "security", "debugging", "code review", "cloud computing", "devops", "sdlc",
+  "test automation", "automation frameworks", "test plans", "test cases", "software testing", "quality assurance", "qa", "performance testing", "design patterns", "troubleshooting", "scalability", "concurrency", "multithreading",
+  "object-oriented design", "api design", "cloud infrastructure", "monitoring", "logging", "load balancing", "caching", "message queues", "event-driven", "serverless", "shell scripting", "data modeling", "etl", "big data", "statistics",
+  "infrastructure as code", "gitops", "site reliability engineering", "observability", "high availability", "disaster recovery", "incident management", "root cause analysis", "performance optimization", "virtualization",
+  "object storage", "block storage", "distributed storage", "software-defined storage", "data warehousing", "data pipelines", "data analysis", "data science", "stored procedures", "query optimization", "responsive design",
+  "domain-driven design", "clean architecture", "solid", "rbac", "sso", "encryption", "embedded systems", "iot", "regression testing", "api testing", "manual testing", "functional testing", "end-to-end testing", "load testing",
+  "smoke testing", "security testing", "penetration testing", "bdd", "rag", "prompt engineering", "fine-tuning", "computer vision", "embeddings", "vector databases", "ai agents", "mlops", "reinforcement learning",
+  "feature engineering", "a/b testing", "kanban", "version control", "pair programming", "ci/cd"]);
+const PRACTICE_WORDS = /\b(testing|tests?|design|development|engineering|management|architecture|analysis|methodolog\w*|programming|systems?|automation|security|monitoring|practices?|patterns?|debugging|review|planning|documentation|learning|computing|processing|modell?ing|optimi[sz]ation|integration|deployment|scalability|apis?)\b/i;
+const VOCAB = new Set(TECH_TERMS.map(t => t.toLowerCase()));
+function isTool(term) {
+  const k = canon(String(term)).toLowerCase();
+  if (PRACTICES.has(k)) return false;
+  if (VOCAB.has(k)) return true;
+  return !PRACTICE_WORDS.test(term) && /[A-Z0-9+#.]/.test(String(term));   // a name the AI scan found that is not in the list
+}
 const canon = t => ALIASES[t.toLowerCase()] || t;
 
 // Skills a candidate can pick up well enough to discuss in an interview within hours to a few days.
@@ -45,30 +114,102 @@ const QUICK = new Set(["agile", "scrum", "jira", "sdlc", "code review", "debuggi
   "rest", "rest apis", "api design", "microservices", "unit testing", "integration testing", "software testing", "test cases", "test plans",
   "test automation", "automation frameworks", "quality assurance", "qa", "tdd", "caching", "load balancing", "message queues", "event-driven", "serverless",
   "aws", "azure", "gcp", "lambda", "s3", "ec2", "cloud computing", "cloud infrastructure", "oauth", "jwt", "html", "css", "excel", "statistics",
-  "selenium", "jest", "junit", "pytest", "cypress", "playwright", "maven", "gradle", "tailwind css", "redux", "design patterns", "object-oriented design", "performance testing"]);
+  "selenium", "jest", "junit", "pytest", "cypress", "playwright", "maven", "gradle", "tailwind css", "redux", "design patterns", "object-oriented design", "performance testing",
+  "kanban", "confluence", "version control", "swagger", "openapi", "regression testing", "api testing", "manual testing", "functional testing", "end-to-end testing", "smoke testing", "bdd", "testng", "mocha", "vitest",
+  "cucumber", "testrail", "storybook", "vite", "webpack", "sass", "bootstrap", "jquery", "material ui", "figma", "responsive design", "heroku", "vercel", "netlify", "firebase", "circleci", "datadog", "new relic", "splunk",
+  "kibana", "cloudwatch", "observability", "prompt engineering", "jupyter", "root cause analysis", "infrastructure as code", "sonarqube"]);
 // Quick only when the resume already shows the neighbouring skill (e.g. Angular if you know React).
 const QUICK_IF = [[/^(angular|vue)$/i, /react|javascript|typescript/i], [/^(spring|spring boot)$/i, /\bjava\b/i], [/^(flask|fastapi|django)$/i, /python/i],
-  [/^typescript$/i, /javascript/i], [/^(postgresql|mysql|mongodb|redis|sql|nosql|dynamodb|elasticsearch)$/i, /sql|mongo|database|dbms/i], [/^(express|express\.js|node\.js)$/i, /javascript|node/i]];
+  [/^typescript$/i, /javascript/i], [/^(postgresql|mysql|mongodb|redis|sql|nosql|dynamodb|elasticsearch)$/i, /sql|mongo|database|dbms/i], [/^(express|express\.js|node\.js)$/i, /javascript|node/i],
+  [/^(sqlite|mariadb|sql server|oracle database|stored procedures|query optimization)$/i, /sql/i], [/^(hibernate|jpa|spring security|mockito)$/i, /\bjava\b|spring/i], [/^nestjs$/i, /node/i], [/^(sqlalchemy|matplotlib)$/i, /python/i]];
 const isQuick = (term, have) => QUICK.has(String(term).toLowerCase()) || QUICK_IF.some(([a, b]) => a.test(term) && b.test(have || ""));
 
-// Which kind of work a keyword belongs to. A keyword is only worked into a bullet or project that already
-// shows work of the same kind (the "anchor"), so it reads naturally and never lands somewhere unrelated.
+// Which kind of work a tool belongs to. Inside the job or project the user named, a tool is written only into a bullet
+// about the same kind of work: next to a tool of its family ("AWS" -> "AWS and Docker") or, failing that, as "using Docker".
 const FAMILIES = [
-  { terms: ["docker", "kubernetes", "k8s", "aws", "gcp", "azure", "ec2", "s3", "lambda", "terraform", "ansible", "jenkins", "ci/cd", "github actions", "gitlab", "helm", "serverless", "devops", "nginx", "linux"],
-    cue: /\b(deploy\w*|container\w*|pipeline\w*|infrastructure|cloud|hosting|ci\b)/i },
-  { terms: ["kafka", "rabbitmq", "sqs", "sns", "activemq", "pub/sub", "pubsub", "celery", "event-driven"], cue: /\b(queue\w*|events?|stream\w*|messag\w*|async\w*|notification\w*)/i },
-  { terms: ["sql", "postgresql", "mysql", "mongodb", "redis", "dynamodb", "cassandra", "elasticsearch", "nosql", "snowflake", "sqlite", "oracle"], cue: /\b(database\w*|quer(?:y|ies)|schema\w*|storage|indexing|data model\w*)/i },
-  { terms: ["react", "react.js", "angular", "vue", "next.js", "redux", "html", "css", "tailwind css", "typescript", "javascript", "jquery", "sass", "webpack"], cue: /\b(ui|components?|front-?end|web app\w*|pages?|interfaces?|responsive|browser)\b/i },
-  { terms: ["node.js", "express", "express.js", "django", "flask", "fastapi", "spring", "spring boot", ".net", "graphql", "grpc", "rest apis", "microservices"], cue: /\b(apis?|endpoints?|services?|servers?|back-?end|microservices?|rest)\b/i },
-  { terms: ["jest", "junit", "pytest", "selenium", "cypress", "playwright", "postman", "mocha", "testng", "test automation", "unit testing", "integration testing", "tdd"], cue: /\b(tests?|testing|qa|coverage|regression|validat\w*)/i },
-  { terms: ["pandas", "numpy", "tensorflow", "pytorch", "scikit-learn", "spark", "hadoop", "airflow", "tableau", "power bi", "etl", "machine learning"], cue: /\b(models?|datasets?|analytics|prediction\w*|dashboards?|etl|reports?)\b/i }
+  { terms: ["docker", "kubernetes", "aws", "gcp", "azure", "ec2", "ecs", "eks", "aks", "gke", "s3", "lambda", "iam", "terraform", "ansible", "jenkins", "ci/cd", "github actions", "gitlab", "helm", "argocd", "cloudformation", "pulumi",
+      "circleci", "travis ci", "teamcity", "azure devops", "openshift", "rancher", "podman", "nginx", "linux", "unix", "heroku", "vercel", "netlify", "cloudflare", "istio", "hashicorp vault"],
+    cue: /\b(deploy\w*|container\w*|pipeline\w*|infrastructure|cloud|hosting|hosted|releases?|nightly builds?)\b/i },
+  { terms: ["prometheus", "grafana", "datadog", "new relic", "splunk", "kibana", "elk stack", "opentelemetry", "jaeger", "cloudwatch", "nagios", "zabbix", "pagerduty"], cue: /\b(monitor\w*|metrics|alerts?|logs|logging|observability|uptime|incidents?|production issues)\b/i },
+  { terms: ["kafka", "rabbitmq", "sqs", "sns", "kinesis", "celery"], cue: /\b(queue\w*|events?|event-driven|stream\w*|messag(?:es|ing)|async\w*|notifications?|background jobs?)\b/i },
+  { terms: ["sql", "postgresql", "mysql", "mongodb", "redis", "dynamodb", "cassandra", "elasticsearch", "snowflake", "sqlite", "mariadb", "sql server", "oracle database", "neo4j", "memcached", "bigquery", "redshift", "clickhouse",
+      "cosmos db", "firestore", "firebase", "supabase", "prisma", "hibernate", "jpa", "sqlalchemy"], cue: /\b(databases?|quer(?:y|ies)|schemas?|indexing|data models?|stored|records)\b/i },
+  { terms: ["react", "react.js", "angular", "vue", "next.js", "nuxt.js", "svelte", "redux", "html", "css", "tailwind css", "typescript", "javascript", "jquery", "sass", "bootstrap", "material ui", "webpack", "vite", "storybook", "figma"],
+    cue: /\b(ui|components?|front-?end|web apps?|web applications?|pages?|interfaces?|responsive|dashboards?|websites?|storefront)\b/i },
+  { terms: ["node.js", "express", "express.js", "nestjs", "django", "flask", "fastapi", "spring", "spring boot", "spring cloud", ".net", "asp.net", "entity framework", "laravel", "ruby on rails", "graphql", "grpc",
+      "swagger", "openapi", "tomcat", "protobuf", "soap", "websockets"], cue: /^(?!.*\bdeploy).*\b(apis?|endpoints?|(?:backend|web) services?|microservices?|servers?|back-?end)\b/i },
+  { terms: ["oauth", "jwt", "saml", "spring security"], cue: /\b(login|sign-?in|authentication|authorization|user accounts?)\b/i },
+  { terms: ["jest", "junit", "pytest", "selenium", "cypress", "playwright", "postman", "mocha", "vitest", "testng", "mockito", "cucumber", "appium", "robot framework", "rest assured", "puppeteer", "jmeter", "k6", "gatling", "sonarqube", "testrail"],
+    cue: /\b(tests?|testing|qa|coverage|regressions?)\b/i },
+  { terms: ["san", "nas", "iscsi", "fibre channel", "nvme", "nvme/tcp", "nvme-of", "ceph", "nfs", "zfs", "raid", "glusterfs", "minio"], cue: /\b(storage|volumes?|disks?|snapshots?|backups?|datastores?)\b/i },
+  { terms: ["kvm", "vmware", "hyper-v", "proxmox", "openstack", "cloudstack"], cue: /\b(virtual\w*|vms?|hypervisors?)\b/i },
+  { terms: ["langchain", "langgraph", "llamaindex", "hugging face", "openai", "azure openai", "vertex ai", "mcp"], cue: /\b(llms?|chatbots?|embeddings?|prompts?|ai|assistants?|semantic search)\b/i },
+  { terms: ["pandas", "numpy", "matplotlib", "tensorflow", "pytorch", "keras", "scikit-learn", "xgboost", "opencv", "sagemaker", "mlflow", "kubeflow", "jupyter", "spark", "pyspark", "hadoop", "hive", "flink", "airflow", "databricks", "dbt",
+      "tableau", "power bi", "looker", "excel"], cue: /\b(models?|datasets?|analytics|predictions?|dashboards?|etl|reports?|data pipelines?|training)\b/i },
+  { terms: ["java", "python", "go", "c", "c++", "c#", "rust", "kotlin", "swift", "ruby", "php", "scala", "bash", "powershell", "perl", "dart", "groovy", "elixir", "matlab"], cue: /^(?!.*\bdeploy).*\b(scripts?|scripted|automat(?:ed|ion)|backend services?)\b/i },
+  { terms: ["jira", "confluence", "git", "bitbucket", "servicenow"], cue: /\b(team|teams|sprints?|tickets?|code reviews?|pull requests?)\b/i }
 ];
-// Practices and concepts, not tools: they can sit next to a tool a bullet names, but are never added as "using X".
-const CONCEPT_TERMS = /^(unit testing|integration testing|test automation|tdd|microservices|rest apis|devops|ci\/cd|machine learning|etl|serverless|event-driven|nosql)$/i;
 const familyOf = kw => {
-  const k = String(kw).toLowerCase(), words = k.split(/[^a-z0-9+#.\/]+/).filter(Boolean);
-  return FAMILIES.find(f => f.terms.includes(k) || words.some(w => f.terms.includes(w))) || null;
+  const k = canon(String(kw)).toLowerCase(), words = k.split(/[^a-z0-9+#.\/]+/).filter(Boolean);
+  return FAMILIES.find(f => f.terms.includes(k)) || FAMILIES.find(f => words.some(w => w.length > 2 && f.terms.includes(w))) || null;
 };
+
+// "Agile" and "CI/CD" keep their capitals inside a sentence, "Unit Testing" does not.
+const inSentence = t => String(t).split(" ").map(w => (/[A-Z].*[A-Z]|\d/.test(w) || /^(Agile|Scrum|Kanban)$/.test(w) ? w : w.toLowerCase())).join(" ");
+// How a practice reads in a bullet. "auto" rewrites only words that already say the same thing, so it needs no confirmation;
+// "tail" is used where the user said they worked that way, on a bullet that matches "fit".
+const PRACTICE_FORMS = [
+  { re: /^(agile|scrum|kanban)$/i, auto: (b, k) => b.replace(/(?<!Agile |Scrum )\bsprints\b/i, `${k} sprints`), tail: k => ` in ${/^agile$/i.test(k) ? "an" : "a"} ${k} team`, fit: /^(?!.*\bteams?\b)/i },
+  { re: /^debugging$/i, auto: b => fixedWith(b, "debugged"), tail: () => " through debugging", fit: /\b(issues?|bugs?|defects?|errors?|failures?)\b/i },
+  { re: /^troubleshooting$/i, auto: b => fixedWith(b, "troubleshot"), tail: () => " through troubleshooting", fit: /\b(issues?|bugs?|defects?|errors?|failures?)\b/i },
+  { re: /^root cause analysis$/i, tail: () => " through root cause analysis", fit: /\b(issues?|bugs?|defects?|errors?|failures?|incidents?)\b/i },
+  { re: /^code review$/i, auto: b => (/\breviewed\b[^.;]*\b(pull requests|PRs)\b/i.test(b) ? tailOf(b, " in code review") : b), tail: () => " with code review", fit: /\b(built|developed|implemented|created|designed|shipped|delivered)\b/i },
+  { re: /^performance optimization$/i, auto: b => (/\b(improved|reduced|sped|cut)\b.*\b(slow|latency|load time|performance|response time)\b/i.test(b) ? tailOf(b, " through performance optimization") : b), tail: () => " through performance optimization", fit: /\b(slow|speed|latency|performance|load)\b/i },
+  { re: /^(ci\/cd|monitoring|logging|observability|load balancing|high availability|disaster recovery)$/i, tail: k => ` with ${inSentence(k)}`, fit: /^(?!.*\btests?\b).*\b(deploy\w*|services?|servers?|production|infrastructure|apis?|cloud|pipelines?|storage|clusters?)\b/i },
+  { re: /^(caching|data modeling|query optimization|encryption)$/i, tail: k => ` with ${inSentence(k)}`, fit: /\b(databases?|quer(?:y|ies)|apis?|services?|storage|data|reports?|reporting)\b/i },
+  { re: /^(unit testing|integration testing|test automation|regression testing|api testing|end-to-end testing|functional testing|performance testing|load testing|smoke testing|manual testing)$/i, tail: (k, b) => ` ${/\btests\b/i.test(b) ? "for" : "with"} ${inSentence(k)}`, fit: /\b(built|developed|implemented|created|shipped|delivered|tests)\b/i },
+  { re: /^(microservices|event-driven|domain-driven design|clean architecture|design patterns|object-oriented design|object-oriented programming|oop|solid|serverless|rest apis|concurrency|multithreading|message queues)$/i,
+    tail: k => (/^event-driven$/i.test(k) ? " using an event-driven design" : /^serverless$/i.test(k) ? " using serverless functions" : /^solid$/i.test(k) ? " using SOLID principles" : ` using ${inSentence(k)}`),
+    fit: /\b(built|developed|designed|implemented|created)\b.*\b(apis?|services?|back-?end|systems?|servers?)\b/i },
+  { re: /^(tdd|bdd|pair programming|version control|gitops|infrastructure as code|devops|responsive design|prompt engineering|rag|embeddings|fine-tuning)$/i,
+    tail: k => (/^devops$/i.test(k) ? " following DevOps practices" : ` using ${inSentence(k)}`),
+    fit: k => (/responsive/i.test(k) ? /\b(ui|pages?|web|components?|front-?end|dashboards?)\b/i : /prompt|rag|embed|tuning/i.test(k) ? /\b(llms?|ai|chatbots?|models?|assistants?|search)\b/i : /gitops|infra|devops/i.test(k) ? /\b(deploy\w*|pipelines?|infrastructure|cloud|releases?)\b/i : /./) }
+];
+// "Fixed production issues" -> "Debugged and fixed production issues"
+function fixedWith(bullet, verb) {
+  return bullet.replace(/\b(fixed|resolved|solved)\b(?=[^.;]*\b(?:issues?|bugs?|defects?|errors?|failures?|crashes)\b)/i, m => (/^[A-Z]/.test(m) ? verb[0].toUpperCase() + verb.slice(1) : verb) + " and " + m.toLowerCase());
+}
+// "and fixed ..." starts a second action; "and automated tests" does not.
+const NEXT_ACTION = /^(?!(?:automated|distributed|related|advanced|embedded|integrated|shared|detailed|unit)\b)(?:[a-z]+ed|built|wrote|cut|led|made|ran|set up|kept|drove|troubleshot)\b/;
+// Adds a phrase where a person would: at the end of the clause it is about ("about" is what that clause must mention),
+// before a second action ("and fixed ...") or a result (", improving ..."). Returns null when no clause is about it.
+function tailOf(text, phrase, about = /./) {
+  const cuts = [];
+  for (const m of text.matchAll(/,?\s+and\s+(?=([a-z]+(?:\s+[a-z]+)?))/g)) if (m.index > 14 && NEXT_ACTION.test(m[1])) { cuts.push({ at: m.index, rest: ", and " + text.slice(m.index + m[0].length) }); break; }
+  const clause = /,\s+[a-z]+ing\b/.exec(text);
+  if (clause && clause.index > 14) cuts.push({ at: clause.index, rest: text.slice(clause.index), last: true });
+  cuts.sort((a, b) => a.at - b.at);
+  let from = 0;
+  for (const c of cuts) {
+    if (about.test(text.slice(from, c.at))) return text.slice(0, c.at) + phrase + c.rest;
+    if (c.last) return null;   // what follows is a result, not work
+    from = c.at;
+  }
+  return about.test(text.slice(from)) ? text.replace(/\s*([.!?])?$/, `${phrase}$1`) : null;
+}
+// Puts a tool next to one the bullet already names, keeping every whole name and the grammar intact. Returns null when it cannot.
+function joinTo(text, spans, i, tool) {
+  const s = spans[i], before = text.slice(0, s.end), after = text.slice(s.end);
+  if (/[\/.-]$/.test(text.slice(0, s.start)) || /^[\/.-][A-Za-z0-9]/.test(after) || /^\s+[A-Z0-9(]/.test(after) || /^\s*or\b/.test(after)) return null;
+  const prev = spans[i - 1];
+  if (prev && /^\s*(,|and|&|,\s*and)\s*$/.test(text.slice(prev.end, s.start))) return null;   // last name of a list: join at its first name instead
+  const next = /^(\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+)/.exec(after);
+  if (!next) return `${before} and ${tool}${after}`;
+  if (spans.some(x => x.start === s.end + next[0].length)) return `${before}, ${tool}${after}`;
+  const word = after.slice(next[0].length);
+  if (/^\s*,/.test(after) && !/and\s+$/.test(next[0])) return `${before} and ${tool}${after}`;
+  return NEXT_ACTION.test(word) ? `${before} and ${tool}, and ${word}` : `${before}, ${tool} and ${word}`;
+}
 
 class AIService {
   constructor(config = {}) {
@@ -88,6 +229,9 @@ class AIService {
     if (!src || !t) return false;
     const c = canon(t);
     if (termRe(t).test(src) || (c !== t && termRe(c).test(src))) return true;
+    // "Unit, Integration and Performance Testing" lists three kinds of testing under one last word.
+    const kind = /^([a-z-]+) testing$/i.exec(/^test automation$/i.test(t) ? "automation testing" : t);
+    if (kind && new RegExp(`\\b${esc(kind[1])}(?:\\s*(?:,|and\\b|&|/)+\\s*[a-z-]+)+\\s+test(?:ing|s)?\\b`, "i").test(src)) return true;
     const lowT = t.toLowerCase(), lowC = c.toLowerCase();
     for (const [alias, target] of Object.entries(ALIASES)) {
       if (target.toLowerCase() === lowC && termRe(alias).test(src)) return true;
@@ -129,22 +273,26 @@ class AIService {
       ...(p.education || []).map(e => `${e.institution} ${e.degree}`)].filter(Boolean).join(" \n ");
   }
 
+  // Skills named in a text, each once, as whole names ("Spring Boot" is not also "Spring").
+  termsIn(text) {
+    const found = new Set(techSpans(text).map(s => s.term));
+    if (found.has("Spring Boot")) found.delete("Spring");
+    if (found.has("REST APIs")) found.delete("REST");
+    return [...new Set(TECH_TERMS.map(canon))].filter(t => found.has(t));
+  }
+
+  // Skills the resume lists but no job or project mentions. The panel asks where they were used.
+  notInWork(profile, terms) {
+    const work = [...(profile?.experience || []).flatMap(e => [e.role, ...(e.bullets || [])]), ...(profile?.projects || []).flatMap(p => [p.title, p.techStack, ...(p.bullets || [])])].filter(Boolean).join("\n");
+    return terms.filter(t => !this.hasTerm(work, t));
+  }
+
   // ---------- 1. Live JD match ----------
   analyzeJobFit(jdText, profile) {
     const jd = String(jdText || "");
     const have = this._profileText(profile || {});
     const matched = [], missing = [];
-    const seen = new Set();
-    for (const term of TECH_TERMS) {
-      if (!termRe(term).test(jd)) continue;
-      const label = canon(term);
-      if (seen.has(label.toLowerCase())) continue;
-      seen.add(label.toLowerCase());
-      const inProfile = this.hasTerm(have, term) || this.hasTerm(have, label);
-      (inProfile ? matched : missing).push(label);
-    }
-    matched.splice(0, matched.length, ...dropShorter(matched));
-    missing.splice(0, missing.length, ...dropShorter(missing));
+    for (const label of this.termsIn(jd)) (this.hasTerm(have, label) ? matched : missing).push(label);
     const total = matched.length + missing.length;
     const score = total === 0 ? null : Math.round(100 * matched.length / total);
     return { score, matched, missing, jd, jdLower: jd.toLowerCase() };
@@ -160,14 +308,14 @@ class AIService {
     const lines = [...(profile?.experience || []).flatMap(e => e.bullets || []), ...(profile?.projects || []).flatMap(x => [x.title, ...(x.bullets || [])])].filter(Boolean);
     const haveAll = this._profileText(profile || {});
     const localGap = term => {
-      const hit = TOOLISH.test(term) ? null : lines.find(l => this._related(term, l));
+      const hit = isTool(term) ? null : lines.find(l => this._related(term, l));
       if (hit) return { term, status: "related", evidence: String(hit).slice(0, 80) };
       return isQuick(term, haveAll) ? { term, status: "quick", evidence: "" } : { term, status: "missing", evidence: "" };
     };
     const keywordResult = note => {
       const gaps = base.missing.map(localGap);
       return {
-        source: "keywords", aiNote: note || "", matched: base.matched, score: base.score, gaps,
+        source: "keywords", aiNote: note || "", matched: base.matched, unplaced: this.notInWork(profile, base.matched), score: base.score, gaps,
         requirements: [...base.matched.map(term => ({ term, status: "matched" })), ...gaps.map(g => ({ term: g.term, status: g.status }))]
       };
     };
@@ -217,7 +365,7 @@ Return ONLY JSON: {"requirements":[{"term":"...","status":"matched|related|missi
       if (reqs.length < 3) return keywordResult("AI returned too few requirements");
       const matched = reqs.filter(r => r.status === "matched");
       return {
-        source: "ai", aiNote: "", matched: matched.map(r => r.term), score: Math.round(100 * matched.length / reqs.length),
+        source: "ai", aiNote: "", matched: matched.map(r => r.term), unplaced: this.notInWork(profile, matched.map(r => r.term)), score: Math.round(100 * matched.length / reqs.length),
         gaps: reqs.filter(r => r.status !== "matched"), requirements: reqs.map(({ term, status }) => ({ term, status }))
       };
     } catch (e) {
@@ -231,7 +379,11 @@ Return ONLY JSON: {"requirements":[{"term":"...","status":"matched|related|missi
     const analysis = this.analyzeJobFit(jobText, base);
     analysis.add = [...new Set((addKeywords || []).map(k => String(k || "").trim()).filter(k => k && k.length <= 40))].slice(0, 40);
     analysis.add.forEach(k => { if (!analysis.matched.includes(k) && !analysis.missing.includes(k)) analysis.missing.push(k); });
-    analysis.weave = { mode: opts.mode, status: opts.status || {} };   // which chosen keywords may be worked into bullets (see _weave)
+    // uses: where the user said they used each skill. terms: the requirements the coverage table lists.
+    analysis.weave = { uses: opts.uses || {}, status: opts.status || {}, terms: opts.terms || [] };
+    analysis.base = JSON.parse(JSON.stringify(base));
+    // A matched skill the scan found by AI may be missing from the keyword list: keep the ones the user confirmed.
+    (opts.terms || []).forEach(t => { if (!analysis.matched.includes(t) && !analysis.missing.includes(t) && this.hasTerm(this._profileText(base), t)) analysis.matched.push(t); });
     if (!this.hasKey) { analysis.aiNote = "no-key"; return this.generateHeuristicTailoring(base, analysis); }
 
     const ctx = {
@@ -239,7 +391,10 @@ Return ONLY JSON: {"requirements":[{"term":"...","status":"matched|related|missi
       experience: (base.experience || []).map(e => ({ role: e.role, company: e.company, bullets: e.bullets })),
       projects: (base.projects || []).map(x => ({ title: x.title, techStack: x.techStack, bullets: x.bullets }))
     };
-    const practice = analysis.add.filter(k => !TOOLISH.test(k));
+    const use = this._usesOf(base, analysis), slot = h => (h.kind === "project" ? `projects[${h.i}]` : `experience[${h.i}]`);
+    const learned = analysis.add.filter(k => use.learned(k));
+    const practice = analysis.add.filter(k => !isTool(k) && !use.learned(k));
+    const confirmed = [...new Set([...analysis.add, ...analysis.matched])].map(k => ({ k, at: use.at(k) })).filter(x => x.at.length);
     const placements = practice.map(k => {
       const where = [];
       (base.experience || []).forEach((e, i) => (e.bullets || []).forEach((b, j) => { if (this._related(k, b)) where.push(`experience[${i}].bullets[${j}]`); }));
@@ -254,20 +409,25 @@ ${JSON.stringify(ctx)}
 TARGET ROLE: ${role || "(unknown)"}   COMPANY: ${company || "(unknown)"}
 JD KEYWORDS THE CANDIDATE HAS: ${JSON.stringify(analysis.matched)}
 JD KEYWORDS THE CANDIDATE LACKS (never put these in bullets): ${JSON.stringify(analysis.missing)}
-KEYWORDS THE CANDIDATE CONFIRMED THEY CAN ADD: ${JSON.stringify(analysis.add)}
-  - of these, PRACTICE keywords you may use inside bullets: ${JSON.stringify(practice)}
-  - bullets that already relate to them (rewrite these lightly to include the keyword when it reads naturally, otherwise skip): ${placements.length ? placements.join(" | ") : "none"}
+KEYWORDS TO ADD TO SUMMARY AND SKILLS: ${JSON.stringify(analysis.add)}
+SKILLS THE CANDIDATE CONFIRMED USING, AND WHERE (the only entries they may be written into): ${confirmed.length ? confirmed.map(x => `${x.k} -> ${x.at.map(slot).join(", ")}`).join(" | ") : "none"}
+SKILLS ONLY LEARNED, NEVER USED AT WORK (summary wording "familiar with", never in a bullet): ${JSON.stringify(learned)}
+PRACTICE KEYWORDS, with bullets that may already describe them: ${placements.length ? placements.join(" | ") : "none"}
 
 JOB DESCRIPTION:
 ${this._condenseJd(jobText, 7000)}
 
 RULES
 1. Rewrite each bullet at the same index, keeping every concrete fact, tool and noun of the original bullet. Mirror the JD's wording where the bullet already says the same thing.
-   You decide where the confirmed keywords fit best, spreading them naturally: Summary (strongest ones), and lightly rewording a few bullets across experience and projects (at most 4 bullets in total) ONLY where the bullet's existing work genuinely relates to the keyword, e.g. "built automation tests" -> "built test automation ... ", "debugged issues" -> "troubleshot ...". Use only the PRACTICE keywords listed above inside bullets. Tools, languages and clouds (AWS, Docker, CI/CD, Kubernetes ...) must NEVER appear in a bullet unless the original bullet already had them; they are added to Skills automatically. Never add new activities, metrics, scale or claims. When you weave a keyword, change at most 3 to 4 words and keep every other word of the original bullet exactly (e.g. "Wrote automation tests for the billing module" -> "Wrote test automation for the billing module"). Do not append clauses such as "contributing to ...". Leave bullets that do not relate unchanged.
+   Spread the keywords over the whole resume: summary, and bullets across experience and projects.
+   a) A CONFIRMED skill: write it into one bullet of each entry listed for it, the bullet about the most similar work, e.g. "Deployed backend services on AWS" -> "Deployed backend services on AWS with Docker". Never write it into any other entry.
+   b) A PRACTICE keyword: only into a bullet whose existing work is that practice, e.g. "debugged issues" -> "troubleshot and debugged issues".
+   c) Any other tool, language or cloud must NEVER appear in a bullet unless the original bullet already had it.
+   When you add a keyword keep every other word, number and name of the original bullet, add at most 2 keywords per bullet, change at most 5 words, and keep it a natural sentence. Never attach a skill to a measured result (a bullet with a percentage). Never add new activities, metrics, scale or claims, and no clauses such as "contributing to ...". Leave the other bullets as they are.
 2. Same number of bullets per job/project as the input. Each bullet <= 115 characters, starts with a strong past-tense verb. Bold (**...**) at most 2 JD keywords per bullet.
-3. techStack: reorder only (JD matches first). Do not add or remove items.
+3. techStack: reorder only (JD matches first). Do not add or remove items; confirmed skills are added to it automatically.
 4. Skills: keep every category and every item; reorder so JD matches come first; each line <= 95 characters; no bold.
-5. Summary: 2-3 sentences, 200-290 characters, starts with the candidate's real current title and employer (or education if no experience), mentions the skills the candidate has that the JD wants, plus the strongest confirmed keywords (tools and practices both allowed here) in modest wording such as "skilled in" or "familiar with"; never "expert", "proficient", "proven" or "extensive". No filler.
+5. Summary: 2-3 sentences, 200-290 characters, starts with the candidate's real current title and employer (or education if no experience), mentions the skills the candidate has or confirmed using that the JD wants ("skilled in"), plus the strongest other keywords to add as "familiar with"; never "expert", "proficient", "proven" or "extensive". No filler.
 Return ONLY JSON with EXACTLY these entries, in this order (one object per job and per project, same bullet counts):
 ${JSON.stringify({
   summary: "...",
@@ -301,12 +461,12 @@ ${JSON.stringify({
   }
 
   _bulletOk(ai, orig, allowed, missing = [], entryText = orig, addOk = []) {
-    const okTerm = t => addOk.some(a => a.toLowerCase() === canon(t).toLowerCase());
+    const okTerm = t => addOk.some(a => canon(a).toLowerCase() === canon(t).toLowerCase() || termRe(t).test(a));   // "Spring" is fine inside an allowed "Spring Boot"
     if (typeof ai !== "string" || ai.trim().length < 15) return false;
     // One sentence only: reject keyword stuffing appended after the full stop.
     if (/[.!?]\s+\S/.test(ai.trim().replace(/\s*[.!?]$/, "")) && !/[.!?]\s+\S/.test(orig.trim().replace(/\s*[.!?]$/, ""))) return false;
     // A skill may only appear in a bullet if the same job/project already uses it.
-    if (TECH_TERMS.some(t => termRe(t).test(ai) && !termRe(t).test(entryText) && !termRe(canon(t)).test(entryText) && !okTerm(t) && !(!TOOLISH.test(canon(t)) && this._related(t, orig)))) return false;
+    if (TECH_TERMS.some(t => termRe(t).test(ai) && !termRe(t).test(entryText) && !termRe(canon(t)).test(entryText) && !okTerm(t) && !(!isTool(t) && this._related(t, orig)))) return false;
     // Never let a JD keyword the candidate lacks into a bullet.
     if (missing.some(m => !okTerm(m) && termRe(m).test(ai) && !termRe(m).test(orig))) return false;
     const filler = /minimal defects|high[- ]throughput|secure data exchange|world[- ]class|cutting[- ]edge|best[- ]in[- ]class|synerg/i;
@@ -364,15 +524,14 @@ ${JSON.stringify({
     if (Array.isArray(parsed.skills)) {
       out.skills = (base.skills || []).map((s, i) => ({
         category: s.category,
-        items: this._clampSkills(this._reorderCsv(s.items, parsed.skills[i]?.items), 95)
+        items: this._reorderCsv(s.items, parsed.skills[i]?.items)   // same items, new order: nothing is ever cut
       }));
     }
 
-    const addOk = (analysis.add || []).filter(k => !TOOLISH.test(k));
-    let woven = 0;                       // bullets rewritten to carry an added keyword (cap 4)
-    const carriesAdd = text => addOk.some(k => termRe(k).test(text));
-    // The bullet's own work must already relate to the keyword (shared word stem or a known synonym).
-    const related = (t, o) => this._related(t, o);
+    const use = this._usesOf(base, analysis);
+    const known = [...new Set([...(analysis.add || []), ...(analysis.matched || [])])];
+    const practices = (analysis.add || []).filter(k => !isTool(k) && !use.learned(k));
+    let woven = 0;                       // bullets rewritten to carry a new keyword
     const pick = (aiList, entry, i, key) => {
       if (!Array.isArray(aiList)) return null;
       const name = String(entry[key] || "").toLowerCase();
@@ -380,6 +539,7 @@ ${JSON.stringify({
         : aiList.find(a => a && String(a[key] || "").toLowerCase() === name) || null;
     };
     const mergeBullets = (list, aiList, key) => (list || []).map((entry, i) => {
+      const confirmed = known.filter(k => use.at(k).some(h => h.i === i && (h.kind === "project") === (key === "title")));
       const aiB = pick(aiList, entry, i, key)?.bullets;
       if (!Array.isArray(aiB) || aiB.length !== (entry.bullets || []).length) return entry;
       const entryText = [entry.techStack, entry.role, ...(entry.bullets || [])].join(" ");
@@ -393,15 +553,18 @@ ${JSON.stringify({
             cand = this._clampBullet(cand, 118);
           }
           if (cand.replace(/\*\*/g, "").length > 118) return orig;   // would wrap to a second line
-          if (!this._bulletOk(cand, orig, allowed, analysis.missing, entryText, addOk)) return orig;
-          if (carriesAdd(cand) && !carriesAdd(orig)) {
-            const used = addOk.filter(k => termRe(k).test(cand) && !termRe(k).test(orig));
-            if (!used.every(k => related(k, orig))) return orig;
+          if (this._digits(cand) !== this._digits(orig) && !techSpans(cand).some(x => /\d/.test(x.term))) return orig;   // numbers never change
+          // Allowed here: skills the user confirmed for this job or project, and practices this bullet already describes.
+          const here = [...confirmed, ...practices.filter(k => this._related(k, orig))];
+          if (!this._bulletOk(cand, orig, allowed, analysis.missing, entryText, here)) return orig;
+          const added = known.filter(k => termRe(k).test(cand) && !this.hasTerm(orig, k));
+          if (added.length) {
+            if (woven >= 8 || added.length > 2 || !added.every(k => here.includes(k) || this.hasTerm(entryText, k))) return orig;
+            if (/%/.test(orig) && added.some(isTool)) return orig;   // a tool is never attached to a measured result
             // a keyword-carrying rewrite must keep every meaningful word of the original bullet
-            const words = (orig.replace(/\*\*/g, "").match(/[A-Za-z][A-Za-z+#.-]{3,}/g) || []).map(w => w.toLowerCase().slice(0, 5));
+            const words = (orig.replace(/\*\*/g, "").match(/[A-Za-z][A-Za-z+#.-]{3,}/g) || []).map(w => w.toLowerCase().slice(0, 4));
             const low = cand.toLowerCase();
             if (words.some(w => !low.includes(w))) return orig;
-            if (woven >= 4) return orig;
             woven++;
           }
           return cand;
@@ -418,7 +581,7 @@ ${JSON.stringify({
     return out;
   }
 
-  // Offline: reorder only, never rewrites.
+  // Offline: reorders, and writes confirmed skills in with fixed sentence rules (_weave).
   generateHeuristicTailoring(base, analysis) {
     const out = JSON.parse(JSON.stringify(base));
     const jd = analysis.jdLower || "";
@@ -426,7 +589,7 @@ ${JSON.stringify({
     const sortItems = csv => String(csv || "").split(",").map(s => s.trim()).filter(Boolean)
       .map((it, i) => ({ it, i })).sort((a, b) => rank(a.it) - rank(b.it) || a.i - b.i).map(x => x.it).join(", ");
     const sortCsv = csv => (/\band\b/i.test(String(csv || "")) ? String(csv) : sortItems(csv));   // keep phrase lists intact
-    (out.skills || []).forEach(s => { s.items = this._clampSkills(sortCsv(s.items), 95); });
+    (out.skills || []).forEach(s => { s.items = sortCsv(s.items); });
     (out.projects || []).forEach(x => { x.techStack = sortCsv(x.techStack); });
     out.summary = this._composeSummary(base, analysis);
     this._finish(out, analysis);
@@ -436,11 +599,18 @@ ${JSON.stringify({
   // Offline summary: the candidate's own first sentence + the JD skills they have / chose to add.
   _composeSummary(base, analysis) {
     const first = String(base.summary || "").split(/(?<=[.!?])\s+/)[0].replace(/[.!?]+$/, "");
-    const known = (analysis.matched || []).slice(0, 6);
-    const learning = (analysis.add || []).filter(t => !known.includes(t)).slice(0, 4);
+    const use = this._usesOf(base, analysis), used = t => use.at(t).length > 0;
+    // A skill that only the old summary mentioned must not disappear with it.
+    const rest = this._profileText({ ...base, summary: "" }), mine = analysis.matched || [], only = mine.filter(t => !this.hasTerm(rest, t));
+    const known = [...new Set([...only, ...mine.slice(0, 4), ...(analysis.add || []).filter(used), ...mine])];
+    const learning = (analysis.add || []).filter(t => !known.includes(t));
     if (!known.length && !learning.length) return base.summary;
-    const tail = [known.length ? `Skilled in ${known.join(", ")}` : "", learning.length ? `${known.length ? "familiar" : "Familiar"} with ${learning.join(", ")}` : ""].filter(Boolean).join("; ");
-    return this._clampText(`${first ? first + ". " : ""}${tail}.`, 300);
+    // Fill up to one short paragraph with whole names only: first what was used, then what is familiar.
+    const build = (k, l) => `${first ? first + ". " : ""}${[k.length ? `Skilled in ${k.join(", ")}` : "", l.length ? `${k.length ? "familiar" : "Familiar"} with ${l.join(", ")}` : ""].filter(Boolean).join("; ")}.`;
+    const k = [], l = [];
+    known.slice(0, 9).forEach(t => { if (build([...k, t], l).length <= 300) k.push(t); });
+    learning.forEach(t => { if (l.length < 6 && build(k, [...l, t]).length <= 300) l.push(t); });
+    return k.length || l.length ? build(k, l) : base.summary;
   }
 
   // Near-duplicate guard: "Test Automation" adds nothing when "Integration Testing" is already listed.
@@ -459,9 +629,12 @@ ${JSON.stringify({
     if (!out.skills.length) out.skills = [{ category: "Skills", items: "" }];
     const kinds = [
       [/^(java|python|go|c|c\+\+|c#|rust|kotlin|swift|ruby|php|scala|r|typescript|javascript|sql|bash)$/i, /lang/i],
-      [/sql|mongo|redis|dynamo|cassandra|elastic|snowflake|nosql|database/i, /data/i],
-      [/aws|gcp|azure|docker|kubernetes|terraform|ansible|jenkins|ci\/cd|github actions|devops|nginx|prometheus|grafana|lambda|ec2|s3|cloud|serverless/i, /tool|cloud|devops|platform/i],
-      [/react|angular|vue|next|node|express|django|flask|fastapi|spring|\.net|html|css|tailwind|redux|graphql|rest|grpc|websocket|microservice|api/i, /back|front|full|framework|web/i],
+      [/^(san|nas|iscsi|fibre channel|nvme.*|ceph|nfs|zfs|raid|glusterfs|minio)$|storage/i, /storage/i],
+      [/testing|selenium|jest|junit|pytest|cypress|playwright|postman|mocha|vitest|testng|mockito|cucumber|appium|jmeter|gatling|k6|puppeteer|testrail|^(qa|bdd|tdd|test .*|quality assurance)$/i, /test|qa|quality/i],
+      [/tensorflow|pytorch|keras|scikit|xgboost|machine learning|deep learning|langchain|langgraph|llamaindex|llm|\brag\b|openai|hugging face|computer vision|generative|prompt|embedding|vector|mlops|mlflow|nlp/i, /\bai\b|\bml\b|machine|data sci/i],
+      [/sql|mongo|redis|dynamo|cassandra|elastic|snowflake|nosql|database|mariadb|neo4j|memcached|bigquery|redshift|clickhouse|firestore/i, /data/i],
+      [/aws|gcp|azure|docker|kubernetes|terraform|ansible|jenkins|ci\/cd|github actions|devops|nginx|prometheus|grafana|lambda|ec2|s3|cloud|serverless|^(ecs|eks|aks|gke|iam|helm|argocd|podman|openshift|kvm|vmware|hyper-v|openstack|proxmox)$|datadog|splunk|kibana|virtualization|linux|unix/i, /cloud|devops|platform|infra|system|tool/i],
+      [/react|angular|vue|next|node|express|django|flask|fastapi|spring|\.net|html|css|tailwind|redux|graphql|rest|grpc|websocket|microservice|api/i, /back|front|full|framework|web|librar/i],
       [/design|pattern|algorithm|structure|concurrency|multithread|scalab|system|distributed|oop|object|testing|test|qa|quality/i, /core|concept|fundamental|practice|cs|test/i]
     ];
     // A skills line is one printed line (~128 chars with its "Category: " label). The old code piled every
@@ -515,67 +688,142 @@ ${JSON.stringify({
     if (Array.isArray(out.projects)) out.projects = out.projects.map((p, i) => ({ p, i })).sort((a, b) => score(b.p) - score(a.p) || a.i - b.i).map(x => x.p);
   }
 
-  // Work chosen keywords into the experience bullets and project tech stacks where the same kind of work is
-  // already described. "Safe" only uses keywords the resume already backs; "All" uses every chosen keyword.
-  // Nothing is invented: the keyword is joined to a technology the bullet already names ("AWS" -> "AWS and Docker"),
-  // or, in All mode only, added as "using X" to a bullet about the same kind of work.
-  _weave(out, analysis, opts = {}) {
-    out.placements = [];
-    const mode = opts.mode === "all" ? "all" : "safe", status = opts.status || {};
-    const want = (analysis.add || []).filter(k => (mode === "all" || status[k] === "related") && familyOf(k));
-    if (!want.length) return;
-    const MAX_TOTAL = 8, MAX_PER_ENTRY = 2, LINE = 118;
-    const entries = [
-      ...(out.experience || []).map((e, i) => ({ e, kind: "experience", label: e.company || e.role || "experience " + (i + 1) })),
-      ...(out.projects || []).map((p, i) => ({ e: p, kind: "project", label: p.title || "project " + (i + 1) }))
-    ];
+  // Skills whose use the user confirmed (skill-uses.js), as a lookup: term -> positions in this resume.
+  _usesOf(base, analysis) {
+    const uses = analysis.weave?.uses || {};
+    return { at: t => AegisSkills.find(base, uses, t), learned: t => AegisSkills.state(uses, t) === "learned" };
+  }
+
+  // Write chosen skills into the jobs and projects themselves. A tool goes only where the user said they used it.
+  // A practice may also go into a bullet that already describes it ("Fixed production issues" -> "Debugged and fixed ...").
+  // Anything that would not read cleanly is left out, and the reason is kept for the coverage table.
+  _weave(out, analysis) {
+    const base = analysis.base || out, use = this._usesOf(base, analysis);
+    const notes = out.weaveNotes = {};
+    // Tools first, then practices that need a certain kind of line, then the ones that fit almost anywhere.
+    const rank = t => (isTool(t) ? 0 : /^(agile|scrum|kanban|code review|tdd|bdd|pair programming|version control)$/i.test(t) ? 2 : 1);
+    const known = [...new Set([...(analysis.add || []), ...(analysis.matched || [])])].sort((a, b) => rank(a) - rank(b));
     const plain = b => String(b || "").replace(/\*\*/g, "");
-    const everywhere = k => entries.some(({ e }) => termRe(k).test([e.techStack, ...(e.bullets || [])].map(plain).join(" ")));
-    const perEntry = new Map(), touched = new Set();
-    let total = 0;
-    for (const k of want) {
-      if (total >= MAX_TOTAL) break;
-      if (everywhere(k)) continue;
-      const fam = familyOf(k);
-      const usable = !CONCEPT_TERMS.test(k);   // "using Unit Testing" reads wrong: only tools get the "using X" form
-      let best = null;
-      entries.forEach(({ e, kind, label }, ei) => {
-        if ((perEntry.get(ei) || 0) >= MAX_PER_ENTRY) return;
-        (e.bullets || []).forEach((raw, bi) => {
-          const text = plain(raw);
-          if (touched.has(ei + ":" + bi)) return;
-          const anchor = fam.terms.find(t => t.toLowerCase() !== k.toLowerCase() && termRe(t).test(text));
-          const cue = mode === "all" && usable && fam.cue.test(text) && !/\busing\b/i.test(text);
-          if (!anchor && !cue) return;
-          const score = anchor ? 3 : 1;
-          if (!best || score > best.score) best = { ei, bi, anchor, score, kind, label, text };
-        });
-      });
-      if (!best) continue;
-      const { ei, bi, anchor, text } = best;
-      let next;
-      if (anchor) {
-        const m = termRe(anchor).exec(text), at = m.index + m[1].length, after = text.slice(at + anchor.length);
-        const shown = m[0].slice(m[1].length);   // keep the bullet's own capitalisation (AWS, not aws)
-        next = text.slice(0, at) + shown + (/^\s*(,|and\b|or\b|&)/i.test(after) ? `, ${k}` : ` and ${k}`) + after;
-      } else {
-        next = text.replace(/\s*([.!?])?$/, ` using ${k}$1`);
+    const MAX_PER_ENTRY = 3, touched = new Set(), perEntry = new Map();
+    const entryOf = h => (h.kind === "project" ? out.projects : out.experience)?.[h.i];
+    const nameOf = h => { const e = entryOf(h); return h.kind === "project" ? e.title || "project" : e.company || e.role || "job"; };
+    const apply = (h, bi, next) => { const k = h.kind + h.i; entryOf(h).bullets[bi] = next; touched.add(k + ":" + bi); perEntry.set(k, (perEntry.get(k) || 0) + 1); };
+    const why = (term, h, reason) => (notes[term] = notes[term] || []).push({ where: nameOf(h), reason });
+
+    for (const term of known) {
+      const places = use.at(term);
+      for (const h of places) {
+        const e = entryOf(h);
+        if (!e) continue;
+        // The project's own tech stack is the plainest true place for a tool.
+        if (h.kind === "project" && isTool(term) && e.techStack && !(/^sql$/i.test(term) && /sql/i.test(e.techStack)) && !this.hasTerm(e.techStack, term) && `${e.techStack}, ${term}`.length <= 90) e.techStack += `, ${term}`;
+        if ((e.bullets || []).some(b => this.hasTerm(plain(b), term))) continue;
+        const r = this._place(term, e.bullets || [], bi => touched.has(h.kind + h.i + ":" + bi), true);
+        if (r.next && (perEntry.get(h.kind + h.i) || 0) >= MAX_PER_ENTRY) { why(term, h, "limit"); continue; }
+        if (r.next) apply(h, r.bi, r.next); else if (!(h.kind === "project" && this.hasTerm(e.techStack || "", term))) why(term, h, r.reason);
       }
-      if (next.length > LINE) continue;   // would wrap to a second printed line
-      entries[ei].e.bullets[bi] = next;
-      touched.add(ei + ":" + bi); perEntry.set(ei, (perEntry.get(ei) || 0) + 1); total++;
-      out.placements.push({ term: k, kind: best.kind, where: best.label, how: anchor ? "next to " + anchor : "using" });
-      // The project's own tech stack line mentions it too when that stack already holds the same kind of tool.
-      if (best.kind === "project" && entries[ei].e.techStack && fam.terms.some(t => termRe(t).test(entries[ei].e.techStack)) && !termRe(k).test(entries[ei].e.techStack)) {
-        const grown = `${entries[ei].e.techStack}, ${k}`;
-        if (grown.length <= 90) entries[ei].e.techStack = grown;
+      if (places.length || isTool(term) || use.learned(term) || !(analysis.add || []).includes(term)) continue;
+      // An unconfirmed practice: only where a bullet already says the same thing in other words.
+      const spots = [...(out.experience || []).map((_, i) => ({ kind: "experience", i })), ...(out.projects || []).map((_, i) => ({ kind: "project", i }))];
+      if (spots.some(h => (entryOf(h).bullets || []).some(b => this.hasTerm(plain(b), term)))) continue;
+      for (const h of spots) {
+        if ((perEntry.get(h.kind + h.i) || 0) >= MAX_PER_ENTRY) continue;
+        const r = this._place(term, entryOf(h).bullets || [], bi => touched.has(h.kind + h.i + ":" + bi), false);
+        if (r.next) { apply(h, r.bi, r.next); break; }
       }
     }
   }
 
+  // The best bullet of one job or project for a skill, already rewritten. { bi, next } or { reason }.
+  _place(term, bullets, taken, confirmed) {
+    const LINE = 118, tool = isTool(term), fam = tool ? familyOf(term) : null, form = tool ? null : PRACTICE_FORMS.find(f => f.re.test(term));
+    // Never attach a tool to a measured result or to a move from one thing to another: that would change a fact.
+    const RESULT = /%|\b\d+(?:\.\d+)?\s?x\b|\bfaster\b|(?<!used )\bby (?:over |about )?\d/i, CHANGE = /\b(migrat\w*|replac\w*|convert\w*|switch\w*|upgrad\w*|instead of|from \S+ to)\b/i;
+    let best = null, reason = tool ? (fam ? "no-line" : "own-words") : form ? "no-line" : "own-words";
+    const offer = (bi, orig, next, score) => {
+      if (!next || next === orig || !this._cleanRewrite(orig, next)) return;
+      if (next.length > LINE) { if (!best) reason = "full"; return; }
+      if (!best || score > best.score) best = { bi, next, score };
+    };
+    bullets.forEach((raw, bi) => {
+      const text = String(raw || "").replace(/\*\*/g, "");
+      if (taken(bi)) return;
+      if (/^sql$/i.test(term) && /sql/i.test(text)) return;   // "MySQL and SQL" says the same thing twice
+      if (tool) {
+        if (!fam) return;
+        const spans = techSpans(text), near = spans.map((s, i) => i).filter(i => isTool(spans[i].term) && familyOf(spans[i].term) === fam);
+        const cue = fam.cue.test(text);
+        if (!near.length && !cue) return;
+        if (RESULT.test(text) || CHANGE.test(text)) { if (!best && reason === "no-line") reason = "result"; return; }
+        const plus = /\d/.test(text) ? 0 : 1;
+        near.forEach(i => offer(bi, text, joinTo(text, spans, i, term), 4 + plus));
+        if (cue && !/\b(using|with|via|used by)\b/i.test(text)) offer(bi, text, tailOf(text, ` using ${term}`, fam.cue), 2 + plus);
+      } else if (form) {
+        if (form.auto) offer(bi, text, form.auto(text, term), 6);
+        const fit = typeof form.fit === "function" ? form.fit(term) : form.fit;
+        if (confirmed && fit.test(text) && !RESULT.test(text) && !/\b(used by|through)\b/i.test(text) && !(/^ (using|with)/.test(form.tail(term, text)) && /\b(using|with|via)\b/i.test(text))) offer(bi, text, tailOf(text, form.tail(term, text), fit), 2 + (/\d/.test(text) ? 0 : 1));
+      }
+    });
+    return best || { reason };
+  }
+
+  // A rewrite is clean when it keeps every original word in order, every number, and every whole technology name.
+  _cleanRewrite(orig, next) {
+    const words = t => String(t).toLowerCase().match(/[a-z0-9+#.\/%-]*[a-z0-9+#%]/g) || [];
+    const a = words(orig), b = words(next);
+    let i = 0;
+    for (const w of b) if (i < a.length && w === a[i]) i++;
+    if (i < a.length) return false;
+    if (this._digits(orig) !== this._digits(next) && !techSpans(next).some(s => /\d/.test(s.term))) return false;
+    const names = techSpans(next).map(s => s.term), had = techSpans(orig).map(s => s.term);
+    if (had.some(t => !names.includes(t))) return false;
+    if (/\b([a-z]+) \1\b/i.test(next) && !/\b([a-z]+) \1\b/i.test(orig)) return false;
+    return (next.match(/\band\b/g) || []).length <= Math.max(3, (orig.match(/\band\b/g) || []).length + 1);
+  }
+  _digits(t) { return (String(t).replace(/\*\*/g, "").match(/\d+(?:[.,]\d+)*/g) || []).sort().join("|"); }
+
+  // Where every job keyword ended up, section by section, with a plain reason when it is missing from the work itself.
+  // 0 = not there, 1 = was already there, 2 = added by tailoring.
+  _coverage(out, analysis) {
+    const base = analysis.base || out, use = this._usesOf(base, analysis), status = analysis.weave?.status || {};
+    const text = r => ({
+      summary: r.summary || "", skills: (r.skills || []).map(s => `${s.category}: ${s.items}`).join("\n"),
+      experience: (r.experience || []).flatMap(e => [e.role, ...(e.bullets || [])]).join("\n").replace(/\*\*/g, ""),
+      projects: (r.projects || []).flatMap(p => [p.title, p.techStack, ...(p.bullets || [])]).join("\n").replace(/\*\*/g, "")
+    });
+    const was = text(base), now = text(out), add = new Set((analysis.add || []).map(t => t.toLowerCase()));
+    const WHY = {
+      "no-line": w => `No line under ${w} is about this kind of work. Add one in your own words.`,
+      full: w => `The matching line under ${w} is already full (one printed line).`,
+      result: w => `The matching line under ${w} states a result or a change, so it was not touched.`,
+      limit: w => `${w} already got three new skills.`,
+      "own-words": w => `It does not fit a line under ${w} neatly. Write it in your own words.`
+    };
+    const terms = [...new Set(analysis.weave?.terms?.length ? analysis.weave.terms : [...(analysis.matched || []), ...(analysis.missing || [])])];
+    return terms.map(term => {
+      const row = { term, why: "" };
+      for (const k of Object.keys(now)) row[k] = !this.hasTerm(now[k], term) ? 0 : this.hasTerm(was[k], term) ? 1 : 2;
+      const notes = (out.weaveNotes || {})[term] || [], anywhere = row.summary || row.skills || row.experience || row.projects;
+      if (!anywhere) row.why = add.has(term.toLowerCase()) ? "No room left on the skills lines." : status[term] === "missing" ? "Skipped: nothing on your resume shows it." : "You switched it off.";
+      else if (notes.length) row.why = WHY[notes[0].reason](notes[0].where);
+      else if (!row.experience && !row.projects) row.why = use.learned(term) ? "You only learned it, so it is not written as work." : "Not confirmed. Tap where you used it, then tailor again.";
+      return row;
+    });
+  }
+
   _finish(out, analysis) {
-    this._weave(out, analysis, analysis.weave);
+    const base = analysis.base || JSON.parse(JSON.stringify(out));
+    analysis.base = base;
+    this._weave(out, analysis);
     this._addKeywords(out, analysis);
+    // What is new inside each job and project, whoever wrote it (AI or the rules above).
+    const lines = e => [e.techStack, ...(e.bullets || [])].join("\n").replace(/\*\*/g, "");
+    const known = [...new Set([...(analysis.add || []), ...(analysis.matched || [])])];
+    out.placements = ["experience", "projects"].flatMap(list => (out[list] || []).flatMap((e, i) => known
+      .filter(k => this.hasTerm(lines(e), k) && !this.hasTerm(lines(base[list]?.[i] || {}), k))
+      .map(term => ({ term, kind: list === "projects" ? "project" : "experience", where: list === "projects" ? e.title || "project" : e.company || e.role || "job" }))));
+    out.coverage = this._coverage(out, analysis);
+    delete out.weaveNotes;
     const after = this.analyzeJobFit(analysis.jd, out);   // what an ATS would see in the tailored resume
     this._emphasize(out, after);
     out.atsBefore = analysis.score;
@@ -585,7 +833,6 @@ ${JSON.stringify({
     out.missingKeywords = after.missing;
     out.addedKeywords = (analysis.add || []).filter(k => (out.skills || []).some(l => termRe(k).test(l.items || "")) || termRe(k).test(out.summary || ""));
     out.aiNote = analysis.aiNote || "";
-    if (out.summary) out.summary = this._clampText(out.summary, 300);
   }
 
   // ---------- 3. Resume parsing ----------
@@ -643,6 +890,36 @@ Use ONLY facts in the profile: no invented scale, user counts, teamwork styles, 
 PROFILE: ${JSON.stringify(ctx)}
 JD: ${this._condenseJd(jd, 2500)}`;
     return this._plain((await this._callWithFallback(prompt, { json: false, maxTokens: 600 }))).replace(/ ?\n ?/g, "\n");
+  }
+
+  // A short message to a recruiter, or to someone who could refer the candidate. The user reads, edits and sends it.
+  // LinkedIn allows 200 characters in a connection note on a free account.
+  async generateOutreach(jobText, profile, { role = "", company = "", to = "recruiter", format = "note" } = {}) {
+    const LIMIT = format === "note" ? 200 : 900;
+    const jd = String(jobText || ""), terms = (this.analyzeJobFit(jd, profile).matched || []).slice(0, 8);
+    const hits = b => terms.filter(t => this.hasTerm(b, t)).length;
+    const best = [...(profile.experience || []).slice(0, 2), ...(profile.projects || []).slice(0, 2)].flatMap(e => (e.bullets || []).map(b => ({ b: b.replace(/\*\*/g, ""), at: e.company || e.title })))
+      .sort((x, y) => hits(y.b) - hits(x.b)).slice(0, 3);
+    const facts = { name: profile.name, current: [profile.experience?.[0]?.role, profile.experience?.[0]?.company].filter(Boolean).join(" at "), skills: terms, work: best };
+    const ask = to === "referral" ? "someone who works at the company, politely asking whether they would refer the candidate or share advice about the team. Do not claim to know them" : "the recruiter for this job, saying the candidate is interested and asking for a short chat";
+    const shape = format === "note" ? "a LinkedIn connection note: 1-2 sentences, at most 180 characters including spaces. No subject, no sign-off"
+      : 'a short email: first line "Subject: ...", an empty line, "Hi,", 2 short paragraphs (at most 90 words), then "Thanks," and the candidate\'s name';
+    const prompt = `Write ${shape}. It is for ${ask}.
+JOB: "${role || "the role"}" at ${company || "the company"}.
+Use ONLY these facts, invent nothing (no numbers, years, skills, mutual contacts or praise of things you were not told): ${JSON.stringify(facts)}
+Plain, friendly and specific: name one or two real things from the facts that fit the job. The recipient's name is unknown, so start with "Hi," and use no placeholders or brackets. No cliches, no emojis, no dashes.
+JOB TEXT (short): ${this._condenseJd(jd, 1200)}
+Return only the message text.`;
+    let text = this._plain((await this._callWithFallback(prompt, { json: false, maxTokens: 400 }))).replace(/^["']|["']$/g, "").replace(/ ?\n ?/g, "\n").replace(/\*\*/g, "").trim();
+    if (format === "note") text = text.replace(/^subject:.*\n+/i, "").replace(/\s*\n+\s*/g, " ");
+    if (text.length > LIMIT) {   // cut at the last full sentence that fits
+      const cut = text.slice(0, LIMIT), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "), /[.?!]$/.test(cut) ? cut.length - 1 : -1);
+      text = end > LIMIT * 0.4 ? cut.slice(0, end + 1) : this._clampText(text, LIMIT - 1);
+    }
+    // Anything the user must look at before sending: numbers that are in neither the resume nor the job, and placeholders.
+    const source = this._profileText(profile) + " " + jd + " " + role + " " + company;
+    const check = [...new Set([...(text.match(/\d+(?:[.,]\d+)*%?/g) || []).filter(n => !source.includes(n)), ...(text.match(/\[[^\]]{2,40}\]/g) || [])])];
+    return { text, limit: format === "note" ? 200 : 0, check };
   }
 
   // Suggest stronger wording for weak bullets. It may only reword: no new numbers, tools or claims.
@@ -726,20 +1003,6 @@ Return only the answer text.`;
     let res = sp > maxLen * 0.7 ? sliced.slice(0, sp) : sliced;
     res = res.replace(/[,;:\-\s]+$/, "");
     return /[.!?]$/.test(res) ? res : res + ".";
-  }
-
-  _clampSkills(str, maxLen = 95) {
-    if (!str || typeof str !== "string") return str;
-    const t = str.trim();
-    if (t.length <= maxLen) return t;
-    const out = [];
-    let len = 0;
-    for (const part of t.split(",").map(p => p.trim()).filter(Boolean)) {
-      const next = out.length ? len + 2 + part.length : part.length;
-      if (next > maxLen) break;
-      out.push(part); len = next;
-    }
-    return out.length ? out.join(", ") : t.slice(0, maxLen);
   }
 
   _clampBullet(str, maxLen = 115) {
@@ -1181,4 +1444,4 @@ Return only the answer text.`;
   }
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { AIService };
+if (typeof module !== "undefined" && module.exports) { require("./skill-uses.js"); module.exports = { AIService, isTool, techSpans, joinTo, tailOf }; }

@@ -350,7 +350,12 @@ function render() {
   }
   container.innerHTML = buildOverleafResumeHTML(resume, { bodyOnly: true });
   renderedKeys = domKeys(container.querySelector(".page"));
-  const fit = () => fitResumePage(container.querySelector(".page"));
+  const fit = () => {
+    fitResumePage(container.querySelector(".page"));
+    const n = hiddenLines().length, note = document.getElementById("fit-note");
+    note.hidden = !n;
+    note.textContent = n ? `${n} line${n === 1 ? " is" : "s are"} hidden so the resume fits one page. Shorten or remove other lines to show ${n === 1 ? "it" : "them"}.` : "";
+  };
   fit();
   if (document.fonts?.ready) document.fonts.ready.then(fit);
 }
@@ -388,6 +393,7 @@ async function init() {
   document.title = fileTitle(resume.name, useTailored ? company : "");
 
   if (useTailored && baseResume) document.getElementById("btn-diff").hidden = false;
+  if (useTailored && resume.coverage?.length) document.getElementById("btn-coverage").hidden = false;
   if (tailoredRecord?.editedAt && useTailored) setSaveStatus("Edited");
 
   render();
@@ -561,4 +567,54 @@ document.getElementById("btn-bullets").addEventListener("click", () => {
   document.getElementById("btn-bullets").classList.toggle("active", bulletsVisible);
   document.getElementById("btn-bullets").textContent = bulletsVisible ? "Hide bullet check" : "Check bullets";
   renderBulletPanel();
+});
+
+// Lines fitResumePage() left out because the sheet is full.
+function hiddenLines() { return [...document.querySelectorAll("#resume-container [data-fit-trimmed]")]; }
+
+// ---------- Where skills went: the table made when this resume was tailored ----------
+document.getElementById("btn-coverage").addEventListener("click", () => {
+  const btn = document.getElementById("btn-coverage"), panel = document.getElementById("coverage-panel"), open = panel.hidden;
+  panel.hidden = !open; btn.classList.toggle("active", open); btn.textContent = open ? "Hide skills table" : "Where skills went";
+  if (!open) return;
+  const head = document.createElement("div"), h = document.createElement("h3"), note = document.createElement("span");
+  head.className = "diff-head"; h.textContent = "Where each skill went"; note.textContent = "As tailored. Your later edits are not counted.";
+  head.append(h, note);
+  panel.replaceChildren(head, AegisCoverage.table(resume.coverage));
+});
+
+// ---------- ATS check: build the PDF, read it back, compare ----------
+async function runAtsCheck(file) {
+  const panel = document.getElementById("ats-panel");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const head = el("div", "diff-head"), title = el("h3", "", "ATS check"), score = el("span", "", "Reading the PDF…");
+  head.append(title, score);
+  panel.replaceChildren(head);
+  try {
+    syncDomToResume();
+    const page = document.querySelector("#resume-container .page");
+    fitResumePage(page);
+    const buf = await (file || AegisPdfBuilder.buildFromPage(page)).arrayBuffer();
+    const read = await ResumeImport.readPdf(buf);
+    if (read.text.trim().length < 40) throw new Error("this PDF has no readable text, so an ATS would see an empty resume");
+    const res = AegisAtsCheck.check(currentData(), read, ResumeImport._heuristic(read.text, read.links), file ? [] : hiddenLines().map(li => li.textContent));
+    score.textContent = `${res.ok} of ${res.total} checks passed${file ? ` for ${file.name}` : ""}`;
+    panel.append(...res.rows.map(r => { const row = el("div", "ats-row " + r.level); row.append(el("b", "", r.name), el("span", "", r.detail)); return row; }));
+    const raw = el("details", "ats-raw"); raw.append(el("summary", "", "Show the text the reader sees"), el("pre", "", read.text));
+    panel.append(raw);
+  } catch (e) {
+    score.textContent = "";
+    panel.append(el("div", "ats-row bad", "The check could not finish: " + (e.message || e)));
+  }
+  const pick = el("label", "secondary ats-pick", "Check a PDF from my computer"), input = el("input");
+  input.type = "file"; input.accept = "application/pdf,.pdf";
+  input.onchange = () => { if (input.files[0]) runAtsCheck(input.files[0]); };
+  pick.append(input);
+  panel.append(pick, el("div", "bc-hint", "This checks the PDF made by \"Use for Autofill\". For the file you saved with \"Download PDF\", pick it here. It is read on this device with a simple reader; a real ATS can behave differently."));
+}
+document.getElementById("btn-ats").addEventListener("click", () => {
+  if (!resume) return;
+  const btn = document.getElementById("btn-ats"), panel = document.getElementById("ats-panel"), open = panel.hidden;
+  panel.hidden = !open; btn.classList.toggle("active", open); btn.textContent = open ? "Hide ATS check" : "ATS check";
+  if (open) runAtsCheck();
 });

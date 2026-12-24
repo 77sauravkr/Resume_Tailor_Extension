@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-250)
+- [What's new](#whats-new-in-260)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -42,7 +42,12 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Autofill | Fills contact, work, education, skills and preference fields, including many custom dropdowns. You upload your resume yourself (file attaching is an optional switch) | No |
 | Keyword match | Shows which job keywords your resume has and which are missing | No |
 | AI scan | Deeper comparison of your resume with the job, on a button click | Yes |
-| Tailor resume | Builds a 1-page resume for the job and works chosen skills into matching bullets and projects | No for Skills, Summary and keyword placement, Yes to reword bullets |
+| Tailor resume | Builds a 1-page resume for the job. Skills you confirm are written into that job or project | No (a key gives more natural wording) |
+| Where did you use it? | Asks once per skill: which job, which project, or only learned. The answer is remembered | No |
+| Where each skill went | A table after tailoring: Summary, Skills, Work and Projects for every job keyword, with the reason when one is missing | No |
+| Skill gaps | Counts which skills your tracked jobs ask for most and your resume does not show | No |
+| Message to a recruiter | A LinkedIn note (200 characters) or short email, to a recruiter or someone who can refer you. You copy and send it | Yes (1 call per message) |
+| ATS check | Reads the finished PDF back and compares name, email, phone, dates, skills and bullets with your resume | No |
 | Before you apply | Reads years of experience, visa rules, work mode and notice period out of the job text, compares them with your profile and shows the sentence | No |
 | Cover letter | Writes a short cover letter for this job only, when you click the button | Yes |
 | Saved answers | Keeps answers you approved and fills them in when another form asks the same question | No |
@@ -57,6 +62,24 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.6.0
+
+- **"Where did you use these?"** For each skill the job wants, tap the job or project where you used it, or "Only learned it". A tool is now written into your experience or projects **only** where you said you used it. Everything else stays in Skills and Summary. Your answer is remembered for every later job.
+- **All mode changed:** it still adds every gap to Skills and Summary, but it no longer writes tools you did not confirm into your bullets.
+- **No more broken sentences.** "Spring Boot", "React.js" and other full names are kept whole (before: "Spring and GraphQL Boot"). A sentence that would not read cleanly is left alone, and so is a bullet with a measured result or a migration.
+- **AI may use confirmed skills** in the bullets of that job or project. Its reply is checked: changed numbers, dropped words, or a skill in the wrong place are refused.
+- **Practices in bullets too:** Debugging, Troubleshooting, Code Review and Performance Optimization go in where the bullet already describes that work. Agile and others go in once you confirm them.
+- **Many more skills are recognised:** cloud, monitoring, storage, virtualization, testing and AI tools.
+- **Where each skill went:** a table in the side panel and in the resume viewer, with the reason when a skill is not in your work.
+- **Skill gaps** (Applications page): "Docker, 8 of 9 jobs". No AI call. Jobs saved before 2.6.0 count only if you tailored a resume for them.
+- **Message to a recruiter:** a LinkedIn note or short email for this job. Nothing is sent for you. Numbers that are in neither your resume nor the job are pointed out.
+- **ATS check** (resume viewer): reads the PDF back and shows what a simple reader gets out of it. You can also check a PDF from your computer.
+- **Fix:** a job with more than 6 bullets, or a project with more than 3, lost the rest on the page without a word. Now all are shown when they fit, and the viewer says how many lines are hidden when they do not.
+- **Fix:** importing a PDF no longer splits a wrapped line into its own bullet.
+- **Fix:** the tailoring result stays in the side panel after you look at the resume tab.
+- **Fix:** tailoring no longer drops skills from a long skills line.
+- 114 automatic tests run on every push.
 
 ## What's new in 2.5.0
 
@@ -190,7 +213,9 @@ The extension never submits an application. You do.
 - Click an item in the **Completion** list to jump to that field on the page.
 - In the viewer, click any text to edit it. Edits save automatically.
 - **Compare Changes** shows what tailoring changed.
-- **Safe** mode adds only skills your resume supports or that are quick to learn. **All** adds every keyword, so use it only for skills you really have.
+- Answer **Where did you use these?** before you tailor. Tap only what is true: you may be asked about it in the interview.
+- **Safe** mode adds only skills your resume supports, skills you confirmed and ones that are quick to learn. **All** adds every keyword to Skills and Summary, so use it only for skills you really have.
+- Run **ATS check** in the viewer before you upload the PDF.
 - To save API calls, use **Run AI scan**, **Tailor** and cover letters only for jobs you care about.
 
 ## How it works
@@ -232,7 +257,8 @@ flowchart LR
     JD[Job description<br/>from the page] --> S[Keyword match<br/>or AI scan]
     R[Your resume profile] --> S
     S --> G[Choose gap keywords]
-    G --> T[Tailor<br/>AI if a key is set]
+    G --> U[Tap where you used them]
+    U --> T[Tailor<br/>AI if a key is set]
     R --> T
     T --> V[Checks reject unsupported rewrites]
     V --> W[1-page viewer]
@@ -288,6 +314,10 @@ flowchart TB
 | `editor.html` / `editor.js` | Profile and settings editor |
 | `answer-bank.js` | Matches a form question to an answer you saved |
 | `job-fit.js` | Finds years, visa, work mode and notice rules in the job text |
+| `skill-uses.js` | Remembers where you used each skill |
+| `skill-gap.js` | Counts skills across your tracked jobs |
+| `coverage-view.js` | The "Where each skill went" table |
+| `ats-check.js` | Compares the text read from the PDF with your resume |
 | `backup.js` | Builds and checks the backup file |
 | `resume-import.js` | PDF, DOCX and text parsing |
 | `resume-viewer.html` / `resume-viewer.js` | View, edit, compare and export the resume |
@@ -329,6 +359,9 @@ flowchart TB
 - "Before you apply" uses text rules, so it can miss or misread a line. Open it and read the sentence. Details shown only outside the job text (such as a "Hybrid" tag next to the title) are not read.
 - Custom dropdowns are filled from a saved answer only when an option has exactly the same text. Not every site's dropdown works.
 - Restoring a backup replaces the data in that browser. It does not merge two sets.
+- **ATS check** uses a simple reader on your device. Real applicant tracking systems differ, so a pass is a good sign, not a guarantee.
+- Skills are found by name from a fixed list. A tool that is not in the list is only found by the AI scan.
+- Without an AI key, confirmed skills are added with simple rules. When no line fits, the table says so and you add it in your own words.
 - AI text can be wrong. Check that every line of your resume and every answer is true.
 
 ## Testing

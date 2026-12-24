@@ -154,3 +154,29 @@ select { font: inherit; font-size: 13px; width: 100%; margin-top: 4px; padding: 
 .status.err { color: var(--err); } .status.ok { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* where skills went */
+.cov { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cov thead th { font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; padding: 4px 2px; }
+.cov thead th:first-child { text-align: left; }
+.cov tbody th { text-align: left; font-weight: 600; padding: 6px 8px 6px 0; overflow-wrap: anywhere; }
+.cov tbody small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.cov tbody tr { border-top: 1px solid var(--line); }
+.cov td { text-align: center; width: 15%; font-weight: 700; }
+.cov-new { color: var(--accent); background: #eaf3ef; } .cov-was { color: var(--muted); } .cov-no { color: #b9bdb9; }
+.cov-key { font-size: 11px; color: var(--muted); margin-top: 8px; white-space: pre-wrap; }
+
+/* where did you use these? */
+.use { border-top: 1px solid var(--line); padding: 8px 0; }
+.use > b { display: block; font-size: 13px; margin-bottom: 4px; }
+.use-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.use-opt { font-size: 12px; min-height: 28px; max-width: 100%; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.use-opt[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.use-opt.learned { border-style: dashed; }
+#use-box .linkish { margin-top: 8px; }
+#use-box details { margin-top: 8px; }
+
+/* message to a recruiter */
+.msg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.msg-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.msg-foot .over { color: var(--err); font-weight: 600; }

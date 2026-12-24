@@ -15,6 +15,7 @@
     <button role="tab" id="tab-apps" aria-selected="true">Applications <span id="n-apps"></span></button>
     <button role="tab" id="tab-hist" aria-selected="false">Resume history <span id="n-hist"></span></button>
     <button role="tab" id="tab-stats" aria-selected="false">Stats</button>
+    <button role="tab" id="tab-gaps" aria-selected="false">Skill gaps</button>
     <button role="tab" id="tab-bases" aria-selected="false">Base resumes <span id="n-bases"></span></button>
   </nav>
   <div id="summary" class="summary"></div>
@@ -37,6 +38,11 @@
 
   <section id="view-stats" hidden>
     <div id="stats"></div>
+  </section>
+
+  <section id="view-gaps" hidden>
+    <p class="muted intro">Skills your tracked jobs ask for most, and which of them your resume does not show. Counted on this device, no AI.</p>
+    <div id="gaps"></div>
   </section>
 
   <section id="view-bases" hidden>

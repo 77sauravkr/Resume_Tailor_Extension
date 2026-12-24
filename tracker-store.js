@@ -12,15 +12,15 @@
 
   // Called after a resume is tailored: adds a history version and creates/updates the application row.
   // An existing row keeps its status, notes and applied date; only the resume link and score change.
-  function recordTailored(state, { company, role, url, score, data, baseId = "", jd = "", now = Date.now() }) {
+  function recordTailored(state, { company, role, url, score, data, baseId = "", jd = "", jobSkills = [], now = Date.now() }) {
     const applications = (state.applications || []).slice();
     const history = (state.resumeHistory || []).slice();
     const id = newId();
     history.unshift({ id, company: clean(company), role: clean(role), url: url || "", score: score ?? null, at: now, baseId: baseId || "", jd: jd || "", data });
     const key = jobKey(company, role);
     const at = key !== "|" ? applications.findIndex(a => jobKey(a.company, a.role) === key) : -1;
-    if (at >= 0) applications[at] = { ...applications[at], resumeId: id, score: score ?? applications[at].score, url: url || applications[at].url, updatedAt: now };
-    else applications.unshift({ id: newId(), company: clean(company), role: clean(role), url: url || "", status: "Saved", score: score ?? null, resumeId: id, notes: "", createdAt: now, updatedAt: now, appliedAt: null, followUpAt: null });
+    if (at >= 0) applications[at] = { ...applications[at], resumeId: id, score: score ?? applications[at].score, url: url || applications[at].url, ...(jobSkills.length ? { jobSkills } : {}), updatedAt: now };
+    else applications.unshift({ id: newId(), company: clean(company), role: clean(role), url: url || "", status: "Saved", score: score ?? null, resumeId: id, notes: "", createdAt: now, updatedAt: now, appliedAt: null, followUpAt: null, ...(jobSkills.length ? { jobSkills } : {}) });
     // Keep the newest versions; never drop a version an application row still points to.
     const pinned = new Set(applications.map(a => a.resumeId));
     let extra = history.length - MAX_HISTORY;
@@ -71,16 +71,17 @@
   // "Mark as applied" / "Save job" from the side panel. Never duplicates a job that is already tracked.
   function applyToJob(state, job, status, now = Date.now()) {
     const applications = (state.applications || []).slice();
-    const company = clean(job.company), role = clean(job.role);
+    const company = clean(job.company), role = clean(job.role), jobSkills = Array.isArray(job.jobSkills) ? job.jobSkills : [];   // skills named in the job text, for the Skill gaps tab
     if (!company && !role && !normUrl(job.url)) return { applications, error: "Add the company and job title first." };
     const found = findByJob(applications, job);
     if (found) {
       const i = applications.indexOf(found);
       // Only ever move a job forward from Saved; an Interview or Offer is never reset by this button.
       if (status === "Applied" && found.status === "Saved") applications[i] = setStatus(applications, found.id, "Applied", now)[i];
+      if (jobSkills.length) applications[i] = { ...applications[i], jobSkills };
       return { applications, app: applications[i], existed: true };
     }
-    let app = { id: newId(), company, role, url: job.url && normUrl(job.url) ? job.url : "", status: "Saved", score: null, resumeId: null, notes: "", createdAt: now, updatedAt: now, appliedAt: null, followUpAt: null };
+    let app = { id: newId(), company, role, url: job.url && normUrl(job.url) ? job.url : "", status: "Saved", score: null, resumeId: null, notes: "", createdAt: now, updatedAt: now, appliedAt: null, followUpAt: null, ...(jobSkills.length ? { jobSkills } : {}) };
     applications.unshift(app);
     if (status === "Applied") { applications[0] = setStatus(applications, app.id, "Applied", now)[0]; app = applications[0]; }
     return { applications, app, existed: false };
@@ -93,6 +94,9 @@
     return [{ company: clean(company), role: clean(role), url: url || "", text: String(text || ""), at: now }, ...rest].slice(0, MAX_COVERS);
   }
   const findCover = (list, job) => findByJob(list || [], job);
+  // Messages to recruiters are kept the same way: one per job and kind ("recruiter-note", "referral-email", ...).
+  const putMessage = (list, m) => [...putCover((list || []).filter(x => x.kind === m.kind), m).map(x => ({ ...x, kind: x.kind || m.kind })), ...(list || []).filter(x => x.kind !== m.kind)];
+  const findMessage = (list, kind, job) => findByJob((list || []).filter(x => x.kind === kind), job);
 
   // Numbers for the Stats tab. Weeks start on Monday.
   const weekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
@@ -125,7 +129,7 @@
   }
 
   // Base resumes: named copies of a resume to tailor from (for example Backend and Full-stack).
-  const STRIP = ["atsBefore", "atsAfter", "atsMatched", "atsTotal", "atsSkipped", "addedKeywords", "aiNote"];
+  const STRIP = ["atsBefore", "atsAfter", "atsMatched", "atsTotal", "atsSkipped", "addedKeywords", "aiNote", "coverage", "placements"];
   function makeBase(name, data, now = Date.now()) {
     const copy = JSON.parse(JSON.stringify(data || {}));
     STRIP.forEach(k => delete copy[k]);
@@ -137,7 +141,7 @@
   const removeApplication = (applications, id) => applications.filter(a => a.id !== id);
   const removeHistory = (history, id) => history.filter(h => h.id !== id);
 
-  const api = { STATUSES, MAX_HISTORY, HARD_LIMIT, FOLLOW_UP_DAYS, jobKey, recordTailored, setStatus, setFollowUp, followUpDue, dueCount, findByJob, putCover, findCover, applyToJob, weekStart, stats, toCsv, makeBase, removeBase, removeApplication, removeHistory };
+  const api = { STATUSES, MAX_HISTORY, HARD_LIMIT, FOLLOW_UP_DAYS, jobKey, recordTailored, setStatus, setFollowUp, followUpDue, dueCount, findByJob, putCover, findCover, putMessage, findMessage, applyToJob, weekStart, stats, toCsv, makeBase, removeBase, removeApplication, removeHistory };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.AegisTracker = api;
 })(typeof self !== "undefined" ? self : this);

@@ -34,6 +34,8 @@
   }
   const jobNow = () => { const d = window.__aegisExtractJob ? window.__aegisExtractJob(true) : {}; return { company: d.company || "", role: d.role || document.title || "", url: location.href }; };
 
+  const jobText = () => String((window.__aegisExtractJob ? window.__aegisExtractJob(true) : {}).jobText || "").slice(0, 20000);
+
   function unmount() { host?.remove(); host = pill = null; }
 
   function say(root, text) {
@@ -67,7 +69,7 @@
     paint(st.apps);
 
     pill.onclick = async () => {
-      const res = await chrome.runtime.sendMessage({ action: "APPLY_JOB", status: "Saved", job: jobNow() }).catch(() => null);
+      const res = await chrome.runtime.sendMessage({ action: "APPLY_JOB", status: "Saved", job: jobNow(), jobText: jobText() }).catch(() => null);
       if (!res?.success) { say(root, res?.error || "Could not save. Open the side panel and try again."); return; }
       const a = res.app;
       say(root, res.existed

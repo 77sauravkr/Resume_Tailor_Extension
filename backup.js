@@ -8,7 +8,7 @@
   const KEYS = {
     autofillProfile: isObj, candidateProfile: isObj, masterGenericResume: isObj, latestTailoredResume: isObj, autofillOptions: isObj,
     applications: Array.isArray, resumeHistory: Array.isArray, baseResumes: Array.isArray, coverLetters: Array.isArray,
-    answerBank: Array.isArray, pendingQuestions: Array.isArray, saveButtonHidden: Array.isArray, selectedBaseId: v => typeof v === "string"
+    skillUses: isObj, outreach: Array.isArray, answerBank: Array.isArray, pendingQuestions: Array.isArray, saveButtonHidden: Array.isArray, selectedBaseId: v => typeof v === "string"
   };
   const DOC_IDS = ["resume", "coverLetter", "masterResume"];
   const DOC_TYPE = /^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/octet-stream);base64,[A-Za-z0-9+/=]+$/;

@@ -1,6 +1,6 @@
 // background.js - AI-backed actions (tailor, cover letter, answers) and opening pages
 
-importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js", "answer-bank.js");
+importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js", "answer-bank.js", "skill-uses.js", "skill-gap.js");
 
 // Toolbar icon: how many questions are waiting for an answer.
 async function drawBadge() {
@@ -91,7 +91,10 @@ const handlers = {
     if (!resume.experience.length && !resume.projects.length && !resume.education.length) {
       return { success: false, error: "Your resume details are empty. Opening setup so you can re-read your resume." };
     }
-    const data = await ai.tailorResume(m.jobText, resume, m.targetRole, m.targetCompany, m.addKeywords || [], { mode: m.mode, status: m.gapStatus || {} });
+    const data = await ai.tailorResume(m.jobText, resume, m.targetRole, m.targetCompany, m.addKeywords || [], {
+      status: m.gapStatus || {}, terms: (m.requirements || []).map(r => r.term),
+      uses: (await chrome.storage.local.get("skillUses")).skillUses || {}   // where the user said they used each skill
+    });
     // Real re-check: does each scanned requirement now appear in the tailored resume text?
     let after = data.atsAfter, before = data.atsBefore, hit = 0, total = 0, skipped = [];
     if (Array.isArray(m.requirements) && m.requirements.length) {
@@ -105,7 +108,7 @@ const handlers = {
     data.atsBefore = before; data.atsAfter = after; data.atsMatched = hit; data.atsTotal = total; data.atsSkipped = skipped;   // the viewer header shows these
     // Track the job and keep this version so it can be reopened later (stored only in this browser).
     const st = await chrome.storage.local.get(["applications", "resumeHistory"]);
-    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data, baseId, jd: ai._condenseJd(m.jobText, 2500) });
+    const rec = AegisTracker.recordTailored(st, { company: m.targetCompany, role: m.targetRole, url: m.url, score: after, data, baseId, jd: ai._condenseJd(m.jobText, 2500), jobSkills: ai.termsIn(m.jobText) });
     await chrome.storage.local.set({
       latestTailoredResume: {
         data, targetRole: m.targetRole, targetCompany: m.targetCompany,
@@ -113,7 +116,7 @@ const handlers = {
       },
       applications: rec.applications, resumeHistory: rec.resumeHistory
     });
-    return { success: true, before, after, hit, total, skipped, added: data.addedKeywords, placed: data.placements || [], usedAI: ai.hasKey && !data.aiNote, aiNote: data.aiNote || "" };
+    return { success: true, before, after, hit, total, skipped, added: data.addedKeywords, placed: data.placements || [], coverage: data.coverage || [], usedAI: ai.hasKey && !data.aiNote, aiNote: data.aiNote || "" };
   },
 
   async COVER_LETTER(m) {
@@ -127,6 +130,29 @@ const handlers = {
     } catch (e) {
       return { success: false, error: e.message };
     }
+  },
+
+  // One AI call: a short message to a recruiter or a possible referrer. The user edits, copies and sends it.
+  async OUTREACH(m) {
+    const { resume, ai } = await load(m.baseId);
+    if (!ai.hasKey) return { success: false, error: "Add a Gemini, Groq or OpenRouter key in Settings to write a message." };
+    try {
+      const to = m.to === "referral" ? "referral" : "recruiter", format = m.format === "email" ? "email" : "note";
+      const r = await ai.generateOutreach(m.jobText, resume, { role: m.role, company: m.company, to, format });
+      const st = await chrome.storage.local.get("outreach");
+      await chrome.storage.local.set({ outreach: AegisTracker.putMessage(st.outreach || [], { kind: `${to}-${format}`, company: m.company, role: m.role, url: m.url, text: r.text }) });
+      return { success: true, ...r };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+
+  // Skill gaps across every tracked job. Local counting only, no AI call.
+  async SKILL_GAPS() {
+    const { resume, ai } = await load();
+    const s = await chrome.storage.local.get(["applications", "resumeHistory", "skillUses", "baseResumes"]);
+    const have = [resume, ...(s.baseResumes || []).map(b => b.data)].map(r => ai._profileText(r || {})).join("\n");
+    return { success: true, ...AegisSkillGap.report({ apps: s.applications || [], history: s.resumeHistory || [], termsIn: t => ai.termsIn(t), has: t => ai.hasTerm(have, t), state: t => AegisSkills.state(s.skillUses, t) }) };
   },
 
   async ANSWER_QUESTION(m) {
@@ -210,7 +236,8 @@ const handlers = {
   // "Mark as applied" and "Save job" in the side panel. It only changes the tracker; it never touches the page.
   async APPLY_JOB(m) {
     const st = await chrome.storage.local.get("applications");
-    const r = AegisTracker.applyToJob(st, m.job || {}, m.status === "Applied" ? "Applied" : "Saved");
+    const jobSkills = m.jobText ? new AIService().termsIn(m.jobText) : [];
+    const r = AegisTracker.applyToJob(st, { ...(m.job || {}), jobSkills }, m.status === "Applied" ? "Applied" : "Saved");
     if (r.error) return { success: false, error: r.error };
     await chrome.storage.local.set({ applications: r.applications });
     return { success: true, existed: r.existed, app: r.app };

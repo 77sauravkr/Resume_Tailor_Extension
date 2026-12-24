@@ -76,6 +76,7 @@ function render() {
   }
   renderStats();
   renderBases();
+  if (!$("view-gaps").hidden) renderGaps();
 }
 
 function renderStats() {
@@ -88,6 +89,27 @@ function renderStats() {
   box.append(el("div", { class: "chart" }, el("h3", { text: "Applications per week (last 8 weeks)" }),
     el("div", { class: "bars", role: "img", "aria-label": "Applications per week: " + s.series.map(w => w.count).join(", ") },
       s.series.map(w => { const bar = el("div", { class: "bar" + (w.count ? "" : " zero") }, el("span", { text: String(w.count) }), el("i"), el("small", { text: fmt(w.start).replace(/ \d{4}$/, "") })); bar.querySelector("i").style.height = Math.round(100 * w.count / max * 0.8) + "%"; return bar; }))));
+}
+
+async function renderGaps() {
+  const r = await chrome.runtime.sendMessage({ action: "SKILL_GAPS" }), box = $("gaps");
+  if (!r?.success) { box.replaceChildren(el("p", { class: "empty", text: "Could not read your jobs. Reload this page." })); return; }
+  if (!r.counted) { box.replaceChildren(el("p", { class: "empty", text: "No job text yet. Save, apply to or tailor for a job from the side panel and its skills are counted here." })); return; }
+  const row = g => {
+    const note = g.state === "used" ? "You told us where you used it, but your main resume does not mention it." : g.state === "learned" ? "You said you learned it. Add it to your Skills line." : "";
+    const bar = el("i"); bar.style.width = g.percent + "%";
+    return el("div", { class: "gap-row", title: g.companies.slice(0, 12).join(", ") }, el("div", { class: "gap-top" }, el("b", { text: g.skill }), el("span", { text: `${g.jobs} of ${r.counted} jobs` })), el("div", { class: "gap-bar" }, bar), note ? el("small", { text: note }) : null);
+  };
+  const part = (title, list, max, empty) => {
+    const rest = list.slice(max), card = el("div", { class: "chart gap-card" }, el("h3", { text: title }), list.length ? list.slice(0, max).map(row) : el("p", { class: "muted", text: empty }));
+    if (rest.length) card.append(el("details", {}, el("summary", { text: `Show ${rest.length} more` }), rest.map(row)));
+    return card;
+  };
+  const top = r.missing.find(g => !g.state);   // not one the user said they already know
+  box.replaceChildren(
+    ...(top && r.counted > 2 ? [el("p", { class: "gap-lead" }, "Most wanted: ", el("b", { text: top.skill }), `, asked for by ${top.jobs} of ${r.counted} jobs. Of the skills you have not used, this one comes up most.`)] : []),
+    el("div", { class: "gap-cols" }, part("Not on your resume", r.missing, 12, "Nothing. Your resume shows every skill these jobs ask for."), part("Already on your resume", r.have, 12, "None yet.")),
+    el("p", { class: "muted", text: [r.counted < 5 ? "Track a few more jobs for a clearer picture." : "", r.uncounted ? `${r.uncounted} job${r.uncounted === 1 ? " has" : "s have"} no saved job text and ${r.uncounted === 1 ? "is" : "are"} not counted.` : ""].filter(Boolean).join(" ") }));
 }
 
 async function addBase(data, suggested) {
@@ -113,13 +135,14 @@ function renderBases() {
 }
 
 function tab(which) {
-  const views = { apps: "view-apps", hist: "view-hist", stats: "view-stats", bases: "view-bases" };
+  const views = { apps: "view-apps", hist: "view-hist", stats: "view-stats", gaps: "view-gaps", bases: "view-bases" };
   for (const [k, v] of Object.entries(views)) { $(v).hidden = k !== which; $("tab-" + k).setAttribute("aria-selected", String(k === which)); }
   $("summary").hidden = which !== "apps";
 }
 $("tab-apps").onclick = () => tab("apps");
 $("tab-hist").onclick = () => tab("hist");
 $("tab-stats").onclick = () => tab("stats");
+$("tab-gaps").onclick = () => { tab("gaps"); renderGaps(); };
 $("tab-bases").onclick = () => tab("bases");
 
 $("add-form").onsubmit = async e => {

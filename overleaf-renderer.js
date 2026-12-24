@@ -163,7 +163,7 @@ function buildOverleafResumeHTML(data, opts = {}) {
     <div class="entry" data-entry-type="experience" data-idx="${idx}">
       <div class="entry-row main"><span data-field="exp-role">${formatHtmlText(exp.role)}</span><span data-field="exp-date">${escapeHtml(exp.date)}</span></div>
       <div class="entry-row sub"><span data-field="exp-company">${formatHtmlText(exp.company)}</span><span data-field="exp-location">${formatHtmlText(exp.location || "")}</span></div>
-      <ul class="entry-bullets">${bullets(exp.bullets, 6)}</ul>
+      <ul class="entry-bullets">${bullets(exp.bullets, 12)}</ul>
     </div>`).join("");
 
   const projHtml = (data.projects || []).slice(0, 3).map((proj, idx) => `
@@ -172,7 +172,7 @@ function buildOverleafResumeHTML(data, opts = {}) {
         <span><strong data-field="proj-title">${formatHtmlText(proj.title)}</strong>${proj.techStack ? ` | <em data-field="proj-stack">${escapeHtml(proj.techStack)}</em>` : ""}</span>
         <span>${_linksHtml(proj.links)}</span>
       </div>
-      <ul class="entry-bullets">${bullets(proj.bullets, 3)}</ul>
+      <ul class="entry-bullets">${bullets(proj.bullets, 6)}</ul>
     </div>`).join("");
 
   const eduHtml = (data.education || []).map((e, idx) => ({ e, idx }))
@@ -279,6 +279,13 @@ function fitResumePage(page) {
       const oldestJob = expEntries[expEntries.length - 1];
       const bullets = oldestJob.querySelectorAll('.entry-bullets li:not([data-fit-trimmed])');
       if (bullets.length > 1) trim(bullets[bullets.length - 1]);
+    }
+
+    // 5. Still too long: from the entry that shows the most bullets, hide the last one (at least 3 stay)
+    for (let guard = 0; isOverflowing() && guard < 40; guard++) {
+      const fullest = [...page.querySelectorAll(".entry")].map(e => [...e.querySelectorAll(".entry-bullets li:not([data-fit-trimmed])")]).sort((a, b) => b.length - a.length)[0] || [];
+      if (fullest.length <= 3) break;
+      trim(fullest[fullest.length - 1]);
     }
 
     // Re-run Phase A from 0.82 down to 0.70

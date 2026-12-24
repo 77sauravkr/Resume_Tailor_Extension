@@ -69,10 +69,11 @@
       <div class="chips" id="matched-chips"></div>
       <div class="group gap">Gap keywords <span class="muted">added to the tailored resume · tap to exclude</span></div>
       <div class="chips" id="gap-chips"></div>
-      <div class="muted legend">Solid: backed by your resume · Dashed: quick to learn · Crossed: skipped</div>
+      <div class="muted legend">Solid: backed by your resume or by you · Dashed: quick to learn · Crossed: skipped</div>
+      <div id="use-box" hidden></div>
     </div>
     <div class="muted" id="fix-note" style="margin-top:8px"></div>
-    <div class="keyhint" id="key-hint" hidden>No AI key: only Skills and Summary can be updated. <button class="linkish" id="btn-addkey">Add a free key</button> so bullets and projects are reworded too.</div>
+    <div class="keyhint" id="key-hint" hidden>No AI key: skills you confirm are written in with simple wording. <button class="linkish" id="btn-addkey">Add a free key</button> for more natural rewording.</div>
     <div class="mode" id="mode-box" role="radiogroup" aria-label="Which skills to add">
       <label title="Skills your resume backs up, plus ones you can learn fast"><input type="radio" name="mode" value="safe" checked><span>Safe</span></label>
       <label title="Every skill the job asks for"><input type="radio" name="mode" value="all"><span>All</span></label>
@@ -117,6 +118,19 @@
     <button class="ghost" id="btn-cover">Generate Cover Letter</button>
   </section>
 
+  <section class="block" id="msg-block">
+    <div class="row flat static"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span>Message to a recruiter</span></div>
+    <div class="msg-pick">
+      <label>For<select id="msg-to"><option value="recruiter">Recruiter</option><option value="referral">Someone who can refer me</option></select></label>
+      <label>As<select id="msg-format"><option value="note">LinkedIn note</option><option value="email">Short email</option></select></label>
+    </div>
+    <div class="switch-note" id="msg-check" role="status" hidden></div>
+    <textarea id="msg-text" rows="6" aria-label="Message" hidden></textarea>
+    <div class="msg-foot" id="msg-foot" hidden><button class="ghost small" id="btn-copy-msg">Copy</button><span class="muted" id="msg-count"></span></div>
+    <button class="ghost" id="btn-msg">Write message (1 AI call)</button>
+    <div class="muted">You read it, copy it and send it yourself. Nothing is sent from here.</div>
+  </section>
+
   <button class="linkish center" id="btn-another">Autofill for Another Job</button>
   <div id="status" class="status" role="status"></div>
 
@@ -126,6 +140,8 @@
   <script src="tracker-store.js"></script>
   <script src="answer-bank.js"></script>
   <script src="job-fit.js"></script>
+  <script src="skill-uses.js"></script>
+  <script src="coverage-view.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

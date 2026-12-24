@@ -20,7 +20,7 @@ Folder: auto-job-resume-tailor-public (Chrome MV3, no build). Load unpacked at c
    Test with an AI key: gaps selected -> Tailor -> compare bullets vs original; expect 0-4 lightly reworded bullets, score "after" = 100%.
 
 13. UI is a docked side panel (sidePanel API), so it stays open while you click on the page.
-14. Without an AI key only Skills + Summary change (panel shows a yellow hint and the result line says why). If the AI call fails (rate limit/bad key) the same fallback runs and the error is shown.
+14. Without an AI key, Skills and Summary change, and skills with a confirmed place are written in by fixed rules (2.6.0). Points 7 and 12 describe the first version: since 2.6.0 a confirmed tool may go into the bullets of that job or project. If the AI call fails (rate limit/bad key) the same fallback runs and the error is shown.
 
 ## Manual test steps
 1. Reload extension. Editor opens with ?setup=1 (or open editor.html). Upload a resume PDF.
@@ -36,6 +36,11 @@ Folder: auto-job-resume-tailor-public (Chrome MV3, no build). Load unpacked at c
 8. Backup: Settings page -> Backup -> Download. Open the file in a text editor: your API key must not be in it. In a second Chrome profile, install, choose "Restore from a backup file" on the first setup page, then check Applications, Saved answers and the resume file.
 9. Saved answers: on a real form answer 2-3 questions, click "Save my answers from this page", save. Open another company's form, Autofill: same questions are filled, "why this company" is only shown in the panel.
 10. Before you apply: open 4-5 real job posts and compare each line with the sentence it opens to.
+
+11. Where did you use these: open a job, tap a job for one tool, a project for another and "Only learned it" for a third. Tailor. The first two are in that job and project only, the third only in Skills and Summary. Read every changed bullet aloud. Open another job that asks for the same tool: it is under "Answered".
+12. ATS check: in the viewer click ATS check. Then Download PDF and pick that file in "Check a PDF from my computer".
+13. Skill gaps: save 3 or more jobs, open Applications -> Skill gaps, and compare one skill's count with the job posts.
+14. Message to a recruiter: needs a key. Write one of each kind, check every fact, and check that another company's job shows none.
 
 ## Known limits
 Autofill runs in the page, its subdomains and known job-system iframes only (ATS_HOSTS in autofill-data.js). Identity fields (SSN, Aadhaar, PAN, date of birth, bank) are never sent to AI. Legacy .doc is not parsed; use .docx or PDF. Workday custom widgets are not verified. Country code/city/state/country are not in most resumes: fill once in Personal.

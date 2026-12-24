@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 let job = { role: "", company: "", text: "", url: "" };
-let apps = [], bases = [], baseId = "", covers = [];
+let apps = [], bases = [], baseId = "", covers = [], messages = [], uses = {};
 let manualJob = null;           // user-edited job overrides detection for the current tab
 let currentTab = null;
 let lastLoadedUrl = "";
@@ -196,7 +196,7 @@ function refreshJobStatus() {
 
 async function applyToThisJob(status) {
   readJobInputs();
-  const res = await chrome.runtime.sendMessage({ action: "APPLY_JOB", status, job: { company: job.company, role: job.role, url: job.url } });
+  const res = await chrome.runtime.sendMessage({ action: "APPLY_JOB", status, job: { company: job.company, role: job.role, url: job.url }, jobText: job.text });
   if (!res?.success) { say(res?.error || "Could not update the tracker.", "err"); return; }
   say(status === "Applied" ? "Marked as applied. A follow-up is set for next week." : res.existed ? "Already in your tracker." : "Saved to your tracker.", "ok");
 }
@@ -217,7 +217,8 @@ $("base-select").onchange = async () => {
 
 // ---------- Profile / rows ----------
 async function loadProfile() {
-  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications", "baseResumes", "selectedBaseId", "coverLetters"]);
+  const s = await chrome.storage.local.get(["autofillProfile", "coverLetterMeta", "aiConfig", "applications", "baseResumes", "selectedBaseId", "coverLetters", "outreach", "skillUses"]);
+  messages = s.outreach || []; uses = s.skillUses || {};
   covers = s.coverLetters || [];
   setTracker(s.applications || []);
   bases = s.baseResumes || [];
@@ -240,7 +241,48 @@ function renderCover() {
   if (c && $("cover-text").value !== c.text) $("cover-text").value = c.text;
   if (!c) $("cover-text").value = "";
   $("btn-cover").textContent = c ? "Regenerate Cover Letter" : "Generate Cover Letter";
+  renderMessage();
 }
+
+// ---------- Message to a recruiter or referrer: written on click, kept per job and kind, never sent from here ----------
+const msgKind = () => `${$("msg-to").value}-${$("msg-format").value}`;
+const messageNow = () => AegisTracker.findMessage(messages, msgKind(), { company: job.company, role: job.role, url: job.url });
+let msgChecks = {};            // kind -> things in the last message the user should verify
+function countMessage() {
+  const n = $("msg-text").value.length, note = $("msg-format").value === "note";
+  $("msg-count").textContent = note ? `${n} of 200 characters` : `${n} characters`;
+  $("msg-count").classList.toggle("over", note && n > 200);
+}
+function renderMessage() {
+  const m = messageNow();
+  for (const id of ["msg-text", "msg-foot"]) $(id).hidden = !m;
+  if (m && document.activeElement !== $("msg-text")) $("msg-text").value = m.text;
+  if (!m) $("msg-text").value = "";
+  const check = (m && msgChecks[msgKind() + m.text]) || [];
+  $("msg-check").hidden = !check.length;
+  $("msg-check").textContent = check.length ? `Check before sending, this is not in your resume or the job: ${check.join(", ")}` : "";
+  $("btn-msg").textContent = m ? "Write it again (1 AI call)" : "Write message (1 AI call)";
+  countMessage();
+}
+$("msg-to").onchange = $("msg-format").onchange = renderMessage;
+$("msg-text").addEventListener("input", countMessage);
+$("msg-text").addEventListener("change", async () => {
+  const list = (await chrome.storage.local.get("outreach")).outreach || [], m = AegisTracker.findMessage(list, msgKind(), { company: job.company, role: job.role, url: job.url });
+  if (m) { m.text = $("msg-text").value; await chrome.storage.local.set({ outreach: list }); }
+});
+$("btn-copy-msg").onclick = async () => { await navigator.clipboard.writeText($("msg-text").value); say("Copied. Paste it where you want to send it.", "ok"); };
+$("btn-msg").onclick = async () => {
+  if (AegisAutofillData.isEmpty(profile)) { say("Import your resume first.", "err"); return; }
+  readJobInputs();
+  if (!job.company && !job.role) { say("Add the company and job title first.", "err"); return; }
+  const btn = $("btn-msg"), kind = msgKind();
+  btn.disabled = true; btn.textContent = "Writing…";
+  const res = await chrome.runtime.sendMessage({ action: "OUTREACH", to: $("msg-to").value, format: $("msg-format").value, jobText: job.text, role: job.role, company: job.company, url: job.url, baseId }).catch(e => ({ success: false, error: e.message }));
+  btn.disabled = false;
+  if (res?.success) { msgChecks[kind + res.text] = res.check; messages = (await chrome.storage.local.get("outreach")).outreach || []; }
+  renderMessage();
+  say(res?.success ? "Message ready. Read it before you send it." : res?.error || "Could not write the message.", res?.success ? "ok" : "err");
+};
 
 // ---------- Job ----------
 let excluded = new Set();      // gap keywords the user tapped off
@@ -331,6 +373,7 @@ function renderFit() {
 }
 
 function renderMatch() {
+  showAllUses = false;
   renderFit();
   $("tailor-result").hidden = true;
   $("btn-ai-scan").hidden = true;
@@ -363,14 +406,15 @@ async function runScan(useAi = false) {
     return;
   }
   scan = res;
-  applyMode(res);
+  renderUses();
   $("kw-wrap").hidden = false; $("kw-empty").hidden = true;
   $("btn-tailor").disabled = false;
   $("matched-chips").innerHTML = res.matched.map(k => `<span class="chip">${escHtml(k)}</span>`).join("") || '<span class="muted">None yet</span>';
   $("gap-chips").innerHTML = res.gaps.map(g => {
     const tip = g.status === "related" ? "Backed by your resume: " + g.evidence : g.status === "quick" ? "Quick to learn (hours to a few days). Be ready to explain the basics in an interview." : "Hard to pick up fast and no evidence in your resume. Not added unless you tap it.";
-    return `<span class="chip gap ${g.status === "quick" ? "quick" : ""} ${excluded.has(g.term) ? "off" : ""}" data-k="${escHtml(g.term)}" title="${escHtml(tip)}">${escHtml(g.term)}</span>`;
+    return `<span class="chip gap ${g.status === "quick" && !AegisSkills.state(uses, g.term) ? "quick" : ""} ${excluded.has(g.term) ? "off" : ""}" data-k="${escHtml(g.term)}" title="${escHtml(tip)}">${escHtml(g.term)}</span>`;
   }).join("") || '<span class="muted">No gaps. Your resume already covers this JD.</span>';
+  applyMode(res);
   $("matched-n").textContent = `(${res.matched.length})`;
   const rel = res.gaps.filter(g => g.status === "related").length, miss = res.gaps.filter(g => g.status === "missing").length;
   if (res.source === "ai") {
@@ -388,22 +432,73 @@ async function runScan(useAi = false) {
     } else $("fix-note").textContent = res.aiNote === "on-demand" ? "" : "Add an AI key in Settings for an AI score.";
   }
   updateScores();
+  showTailored();
 }
 
 const tailorMode = () => document.querySelector('input[name="mode"]:checked')?.value || "safe";
-// Safe: gaps with no evidence in the resume are left out. All: every JD gap is added (user's choice).
+// Safe: gaps with no evidence are left out, unless the user said they used or learned them. All: every gap is added.
+const isHard = g => g.status === "missing" && !AegisSkills.state(uses, g.term);
 function applyMode(res = scan) {
   if (!res) return;
-  excluded = new Set(tailorMode() === "all" ? [] : res.gaps.filter(g => g.status === "missing").map(g => g.term));
-  document.querySelectorAll("#gap-chips .chip.gap").forEach(c => c.classList.toggle("off", excluded.has(c.dataset.k)));
-  const rel = res.gaps.filter(g => g.status === "related").length, quick = res.gaps.filter(g => g.status === "quick").length, miss = res.gaps.length - rel - quick;
-  const src = res.source === "ai" ? "" : " (local check)";
-  $("mode-note").textContent = !res.gaps.length ? "" : tailorMode() === "all"
-    ? `All adds all ${res.gaps.length} gaps, including ${miss} hard ones with no evidence.`
-    : `Safe adds ${rel} backed + ${quick} quick-to-learn gaps. Skips ${miss} hard ones.${src}`;
+  excluded = new Set(tailorMode() === "all" ? [] : res.gaps.filter(isHard).map(g => g.term));
+  drawGaps(res);
   updateScores();
 }
+// Repaints the gap chips and the Safe/All line from what is chosen now. The user's own taps on chips are kept.
+function drawGaps(res = scan) {
+  if (!res) return;
+  const byTerm = new Map(res.gaps.map(g => [g.term, g]));
+  document.querySelectorAll("#gap-chips .chip.gap").forEach(c => {
+    c.classList.toggle("off", excluded.has(c.dataset.k));
+    c.classList.toggle("quick", byTerm.get(c.dataset.k)?.status === "quick" && !AegisSkills.state(uses, c.dataset.k));
+  });
+  const open = res.gaps.filter(g => !AegisSkills.state(uses, g.term)), told = res.gaps.length - open.length;
+  const rel = open.filter(g => g.status === "related").length + told, quick = open.filter(g => g.status === "quick").length, miss = open.filter(isHard).length;
+  $("mode-note").textContent = !res.gaps.length ? "" : tailorMode() === "all"
+    ? `All adds all ${res.gaps.length} gaps to Skills and Summary, including ${miss} with no evidence. Jobs and projects only get skills you confirm.`
+    : `Safe adds ${rel} backed + ${quick} quick-to-learn gaps. Skips ${miss} hard ones.${res.source === "ai" ? "" : " (local check)"}`;
+}
 document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => applyMode()));
+
+// ---------- Where did you use these? One tap per place; the answer is remembered for every later job ----------
+const currentResume = () => bases.find(b => b.id === baseId)?.data || AegisAutofillData.toResumeProfile(profile);
+let showAllUses = false;
+// Chrome hands stored objects back with their keys in another order, so compare the content only. Otherwise the
+// panel would take its own save for a change from outside and redraw the list under the user's finger.
+const usesText = u => Object.entries(u || {}).map(([k, v]) => `${k}:${v.learned ? "learned" : (v.places || []).map(p => `${p.kind}/${p.name}/${p.role}`).sort().join(";")}`).sort().join("|");
+function useRow(term, places) {
+  const row = tag("div", "use"), opts = tag("div", "use-opts");
+  row.append(tag("b", "", term), opts);
+  const draw = () => {
+    const mine = AegisSkills.get(uses, term), learned = AegisSkills.state(uses, term) === "learned";
+    const btn = (label, on, cls, click) => { const b = tag("button", "use-opt " + cls, label); b.type = "button"; b.title = label; b.setAttribute("aria-pressed", String(on)); b.onclick = click; return b; };
+    const put = async next => {
+      const latest = (await chrome.storage.local.get("skillUses")).skillUses || {};   // another window may have answered too
+      uses = next(latest); await chrome.storage.local.set({ skillUses: uses });
+      const gap = scan?.gaps.find(g => g.term === term);
+      if (AegisSkills.state(uses, term)) excluded.delete(term); else if (gap && isHard(gap) && tailorMode() === "safe") excluded.add(term);
+      draw(); drawGaps();
+    };
+    opts.replaceChildren(
+      ...places.map(p => btn(p.label, !!mine?.places?.some(x => AegisSkills.samePlace(x, p)), "", () => put(u => AegisSkills.togglePlace(u, term, p)))),
+      btn("Only learned it", learned, "learned", () => put(u => AegisSkills.toggleLearned(u, term))));
+  };
+  draw();
+  return row;
+}
+function renderUses() {
+  const box = $("use-box"), places = AegisSkills.places(currentResume());
+  const terms = scan ? [...new Set([...scan.gaps.map(g => g.term), ...(scan.unplaced || [])])] : [];
+  box.hidden = !terms.length || !places.length;
+  if (box.hidden) { box.replaceChildren(); return; }
+  const open = terms.filter(t => !AegisSkills.state(uses, t)), done = terms.filter(t => AegisSkills.state(uses, t)), MAX = 5;
+  const kids = [tag("div", "group", "Where did you use these?"), tag("div", "muted", "Tap every place that is true. Only then is a skill written into that job or project. Not used it? Leave it empty.")];
+  (showAllUses ? open : open.slice(0, MAX)).forEach(t => kids.push(useRow(t, places)));
+  if (!open.length) kids.push(tag("div", "muted", "All answered for this job."));
+  if (open.length > MAX && !showAllUses) { const more = tag("button", "linkish", `Show ${open.length - MAX} more`); more.onclick = () => { showAllUses = true; renderUses(); }; kids.push(more); }
+  if (done.length) { const d = tag("details"); d.append(tag("summary", "", `Answered (${done.length})`), ...done.map(t => useRow(t, places))); kids.push(d); }
+  box.replaceChildren(...kids);
+}
 
 function selectedGaps() { return scan ? scan.gaps.map(g => g.term).filter(k => !excluded.has(k)) : []; }
 
@@ -625,6 +720,31 @@ function countUp(el, from, to) {
   };
   requestAnimationFrame(step);
 }
+// The tailored resume opens in its own tab, so the panel leaves this job for a moment. The result is kept per job
+// (until the panel closes) and shown again when the user comes back.
+const tailored = new Map();
+function showTailored(fresh = false) {
+  const kept = tailored.get(job.url);
+  if (!kept || kept.text !== job.text) return;
+  const { res, company } = kept;
+  $("after-label").textContent = "After tailoring";
+  $("after-box").hidden = false; $("score-arrow").hidden = false;
+  if (fresh) countUp($("score-after"), res.before, res.after); else $("score-after").textContent = res.after + "%";
+  const r = $("tailor-result");
+  r.hidden = false;
+  const why = res.usedAI ? "" : res.aiNote && res.aiNote !== "no-key"
+    ? ` AI failed (${res.aiNote.slice(0, 70)}), so simple wording rules were used.`
+    : " No AI key, so simple wording rules were used.";
+  const done = document.createElement("b");
+  done.textContent = `Done. Your resume${company ? " for " + company : ""} is ready.`;
+  r.replaceChildren(done, document.createTextNode(
+    (res.total ? `${res.hit} of ${res.total} job keywords are on it.` : "") + (res.placed?.length ? ` Written into your work: ${res.placed.map(p => `${p.term} (${p.where})`).join(", ")}.` : "") + why));
+  if (res.coverage?.length) {
+    const d = tag("details"); d.open = true;
+    d.append(tag("summary", "", "Where each skill went"), AegisCoverage.table(res.coverage));
+    r.append(d);
+  }
+}
 $("btn-tailor").onclick = async () => {
   if (AegisAutofillData.isEmpty(profile)) { say("Import your resume first.", "err"); return; }
   readJobInputs();
@@ -639,18 +759,8 @@ $("btn-tailor").onclick = async () => {
     if (/empty/i.test(res?.error || "")) openEditor("documents");
     return;
   }
-  $("after-label").textContent = "After tailoring";
-  $("after-box").hidden = false; $("score-arrow").hidden = false;
-  countUp($("score-after"), res.before, res.after);
-  const r = $("tailor-result");
-  r.hidden = false;
-  const why = res.usedAI ? "" : res.aiNote && res.aiNote !== "no-key"
-    ? ` AI failed (${res.aiNote.slice(0, 70)}), so only Skills and Summary were updated.`
-    : " No AI key, so only Skills and Summary were updated.";
-  const done = document.createElement("b");
-  done.textContent = `Done. Your resume${job.company ? " for " + job.company : ""} is ready.`;
-  r.replaceChildren(done, document.createTextNode(
-    (res.total ? `${res.hit} of ${res.total} job keywords are on it.` : "") + (res.added?.length ? ` Added: ${res.added.join(", ")}.` : "") + (res.placed?.length ? ` Also worked into ${res.placed.map(p => `${p.term} (${p.where})`).join(", ")}.` : "") + (res.skipped?.length ? ` Not added: ${res.skipped.join(", ")}.` : "") + why));
+  tailored.set(job.url, { res, text: job.text, company: job.company });
+  showTailored(true);
   chrome.runtime.sendMessage({ action: "OPEN_RESUME_VIEWER", mode: "tailored", company: job.company, role: job.role });
 };
 
@@ -706,6 +816,8 @@ chrome.storage.onChanged.addListener(async (c, area) => {
   if (area !== "local") return;
   if (c.answerBank || c.pendingQuestions) showPending();
   if (c.applications) setTracker(c.applications.newValue || []);
+  if (c.outreach) { messages = c.outreach.newValue || []; renderMessage(); }
+  if (c.skillUses && usesText(c.skillUses.newValue) !== usesText(uses)) { uses = c.skillUses.newValue || {}; renderUses(); drawGaps(); }
   if (c.coverLetters) { covers = c.coverLetters.newValue || []; renderCover(); }
   if (c.baseResumes || c.selectedBaseId) { const before = baseId; await loadProfile(); if (before !== baseId) renderMatch(); }
   if (c.aiConfig || c.keyCooldown || c.aiUsage) refreshMeter();
