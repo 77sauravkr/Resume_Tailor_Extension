@@ -455,6 +455,9 @@ Return ONLY JSON: {"requirements":[{"term":"...","need":"must|nice","status":"ma
     analysis.base = JSON.parse(JSON.stringify(base));
     // A matched skill the scan found by AI may be missing from the keyword list: keep the ones the user confirmed.
     (opts.terms || []).forEach(t => { if (!analysis.matched.includes(t) && !analysis.missing.includes(t) && this.hasTerm(this._profileText(base), t)) analysis.matched.push(t); });
+    // A skill that is only in a bullet (for example a line the user just wrote) also belongs in the Skills section once they confirmed it.
+    const listed = (base.skills || []).map(l => l.items || "").join("\n"), inUse = this._usesOf(base, analysis);
+    analysis.matched.forEach(t => { if (inUse.at(t).length && !analysis.add.includes(t) && !this.hasTerm(listed, t)) analysis.add.push(t); });
     if (!this.hasKey) { analysis.aiNote = "no-key"; return this.generateHeuristicTailoring(base, analysis); }
 
     const ctx = {

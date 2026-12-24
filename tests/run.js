@@ -395,6 +395,13 @@ test("new bullet: an invented number or tool, or a lost skill, gives the user's 
   const c = await draft("Built a reliable test environment with Docker", "docker test environment banaya"); assert.ok(c.ok && c.check.includes("reliable"), JSON.stringify(c));
 });
 
+test("a confirmed skill that is only in a bullet also gets into Skills, an unconfirmed one does not", async () => {
+  const r = Dr.inResume(mkResume(), CORP, "Set up a test environment with Podman and Nomad"), K = require("../skill-uses.js"), uses = K.togglePlace({}, "Podman", CORP);
+  const o = await new AIService({}).tailorResume("We need Podman, Nomad and Java every day.", r, "Engineer", "Acme", [], { uses, terms: ["Podman", "Nomad", "Java"] });
+  const skills = o.skills.map(l => l.items).join(); assert.ok(/Podman/.test(skills), skills); assert.ok(!/Nomad/.test(skills), skills);
+  assert.strictEqual(skills.split("Podman").length, 2);
+});
+
 // ---- skill gap report
 const Gap = require("../skill-gap.js"), Ats = require("../ats-check.js"), Trk = require("../tracker-store.js");
 test("skill gaps: counts jobs, not mentions, and leaves out jobs without text", () => {

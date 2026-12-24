@@ -8,7 +8,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 
 ## Demo
 
-![Demo: match score, tailoring, 1-page resume and autofill](docs/demo.gif)
+![Demo: match score, confirming skills, writing a new line, 1-page resume, ATS check and autofill](docs/demo.gif)
 
 [Watch as MP4](docs/demo.mp4). All names and details shown are made-up sample data; AI answers in the video are sample answers.
 
@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-270)
+- [What's new](#whats-new-in-271)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -63,6 +63,11 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.7.1
+
+- **Fix:** a skill you confirmed that was only in a bullet (for example a line you just wrote) is now added to the Skills section too.
+- **New demo video:** recorded again with this version. It now shows must have and nice to have, "Where did you use these?", writing a new line, where each skill went, ATS check, the message to a recruiter, skill gaps, saved answers and backup.
 
 ## What's new in 2.7.0
 
