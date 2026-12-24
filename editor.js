@@ -38,7 +38,7 @@ const SECTIONS = [
       ["category", "Category", { w: 3 }], ["items", "Items (comma separated)", { w: 6 }]] },
     { sub: "Projects" }, { list: "resume.projects", item: "Project", add: "Add project", fields: [
       ["title", "Title", { w: 3 }], ["techStack", "Tech stack", { w: 3 }],
-      ["codeUrl", "Code URL", { w: 3 }], ["liveUrl", "Live URL", { w: 3 }],
+      ["codeUrl", "Code URL", { w: 3 }], ["liveUrl", "Live URL", { w: 3 }], ["demoUrl", "Demo URL", { w: 3 }],
       ["bullets", "Bullets (one per line)", { area: 1, w: 6 }]] },
     { sub: "Achievements" }, { list: "resume.achievements", item: "Achievement", add: "Add achievement", fields: [
       ["text", "Text", { w: 6 }], ["url", "Link (optional)", { w: 6 }]] }
@@ -605,7 +605,20 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   const ext = D.normalize(changes.autofillProfile.newValue);
   state.coverLetterText = ext.coverLetterText;
   state.documents = ext.documents;
-  if (!setup && active === "documents") render();
+  // A bullet added (or undone) from the side panel while this page is open: take it over, or the next Save would lose it.
+  let took = "";
+  const lines = v => String(v || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const before = D.normalize(changes.autofillProfile.oldValue);
+  const adopt = (mine, was, now, key, same, section) => (now || []).forEach((n, i) => {
+    const old = (was || [])[i], m = (mine || []).find(x => same(x, n));
+    if (!old || !m || !same(old, n) || old[key] === n[key]) return;
+    const added = lines(n[key]).filter(l => !lines(old[key]).includes(l)), removed = lines(old[key]).filter(l => !lines(n[key]).includes(l));
+    m[key] = [...lines(m[key]).filter(l => !removed.includes(l)), ...added.filter(l => !lines(m[key]).includes(l))].join("\n");
+    took = section;
+  });
+  adopt(state.work, before.work, ext.work, "description", (a, b) => a.title === b.title && a.company === b.company, "work");
+  adopt(state.resume.projects, before.resume.projects, ext.resume.projects, "bullets", (a, b) => a.title === b.title, "resume");
+  if (!setup && (active === "documents" || took && active === took)) render();
 });
 
 async function init() {

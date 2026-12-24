@@ -41,6 +41,9 @@ Folder: auto-job-resume-tailor-public (Chrome MV3, no build). Load unpacked at c
 12. ATS check: in the viewer click ATS check. Then Download PDF and pick that file in "Check a PDF from my computer".
 13. Skill gaps: save 3 or more jobs, open Applications -> Skill gaps, and compare one skill's count with the job posts.
 14. Message to a recruiter: needs a key. Write one of each kind, check every fact, and check that another company's job shows none.
+15. Write a line: tap where you used a skill, click "Write a line about it", type a few words, switch tabs and come back (the text must still be there), then try "Write it for me" and "Use my words". Add it, check that only that job changed in the profile editor, then Undo.
+16. Must and nice: open a post with a "Nice to have" or "Preferred" part. Those chips are under "Nice to have (counts half)". A tool the post says it does not use must not be listed.
+17. Projects: with 4 or more projects, all are on the page, or the viewer says how many lines are hidden. The .tex file always has all of them. Code, Live and Demo each open their own link.
 
 ## Known limits
 Autofill runs in the page, its subdomains and known job-system iframes only (ATS_HOSTS in autofill-data.js). Identity fields (SSN, Aadhaar, PAN, date of birth, bank) are never sent to AI. Legacy .doc is not parsed; use .docx or PDF. Workday custom widgets are not verified. Country code/city/state/country are not in most resumes: fill once in Personal.

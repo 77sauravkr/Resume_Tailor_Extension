@@ -410,9 +410,10 @@ async function runScan(useAi = false) {
   $("kw-wrap").hidden = false; $("kw-empty").hidden = true;
   $("btn-tailor").disabled = false;
   $("matched-chips").innerHTML = res.matched.map(k => `<span class="chip">${escHtml(k)}</span>`).join("") || '<span class="muted">None yet</span>';
-  $("gap-chips").innerHTML = res.gaps.map(g => {
+  $("gap-chips").innerHTML = res.gaps.map((g, i) => {
+    const head = g.nice && !res.gaps[i - 1]?.nice ? '<span class="chip-head">Nice to have (counts half)</span>' : "";
     const tip = g.status === "related" ? "Backed by your resume: " + g.evidence : g.status === "quick" ? "Quick to learn (hours to a few days). Be ready to explain the basics in an interview." : "Hard to pick up fast and no evidence in your resume. Not added unless you tap it.";
-    return `<span class="chip gap ${g.status === "quick" && !AegisSkills.state(uses, g.term) ? "quick" : ""} ${excluded.has(g.term) ? "off" : ""}" data-k="${escHtml(g.term)}" title="${escHtml(tip)}">${escHtml(g.term)}</span>`;
+    return `${head}<span class="chip gap ${g.status === "quick" && !AegisSkills.state(uses, g.term) ? "quick" : ""} ${excluded.has(g.term) ? "off" : ""}" data-k="${escHtml(g.term)}" title="${escHtml(tip)}">${escHtml(g.term)}</span>`;
   }).join("") || '<span class="muted">No gaps. Your resume already covers this JD.</span>';
   applyMode(res);
   $("matched-n").textContent = `(${res.matched.length})`;
@@ -469,7 +470,7 @@ const usesText = u => Object.entries(u || {}).map(([k, v]) => `${k}:${v.learned 
 function useRow(term, places) {
   const row = tag("div", "use"), opts = tag("div", "use-opts");
   row.append(tag("b", "", term), opts);
-  const draw = () => {
+  let draw = () => {
     const mine = AegisSkills.get(uses, term), learned = AegisSkills.state(uses, term) === "learned";
     const btn = (label, on, cls, click) => { const b = tag("button", "use-opt " + cls, label); b.type = "button"; b.title = label; b.setAttribute("aria-pressed", String(on)); b.onclick = click; return b; };
     const put = async next => {
@@ -483,21 +484,102 @@ function useRow(term, places) {
       ...places.map(p => btn(p.label, !!mine?.places?.some(x => AegisSkills.samePlace(x, p)), "", () => put(u => AegisSkills.togglePlace(u, term, p)))),
       btn("Only learned it", learned, "learned", () => put(u => AegisSkills.toggleLearned(u, term))));
   };
+  const more = tag("div"), base = draw;
+  row.append(more);
+  const redraw = () => {
+    base();
+    const used = AegisSkills.get(uses, term)?.places || [], on = places.filter(p => used.some(x => AegisSkills.samePlace(x, p)));
+    more.replaceChildren();
+    if (on.length) { const b = tag("button", "linkish", "Write a line about it"); b.onclick = () => more.replaceChildren(bulletForm("uses", term, on, redraw)); more.append(isDrafting("uses", term) ? bulletForm("uses", term, on, redraw) : b); }
+  };
+  draw = redraw;
   draw();
   return row;
 }
+
+// ---------- A new bullet from the user's own words. Saved to the resume only when they press Add ----------
+let draftLine = null;         // the form being filled in: { from, term, baseId, place, words, out }. The panel redraws on every tab switch, so it is kept here
+let lastLine = null;          // { term, place, text, baseId } of the line added last, for Undo
+const isDrafting = (from, term) => !!draftLine && draftLine.from === from && draftLine.term === term && draftLine.baseId === baseId;
+function bulletForm(from, term, places, onClose) {
+  const kept = isDrafting(from, term) ? draftLine : null;
+  const d = draftLine = kept || { from, term, baseId, place: places[0], words: "", out: null };
+  const close = () => { if (draftLine === d) draftLine = null; onClose(); };
+  const box = tag("div", "line-form"), where = document.createElement("select"), words = document.createElement("textarea"), out = document.createElement("textarea");
+  const label = (text, el) => { const l = tag("label", "", text); l.append(el); return l; };
+  places.forEach((p, i) => { const o = tag("option", "", p.label); o.value = i; where.append(o); });
+  words.rows = 2; words.maxLength = 300; words.placeholder = `Example: set up a test environment with ${term}`;
+  out.rows = 3; out.maxLength = 300;
+  const note = tag("div", "switch-note"), result = tag("div"), len = tag("span", "muted");
+  note.setAttribute("role", "status");
+  const say2 = t => { note.textContent = t; note.hidden = !t; };
+  const btn = (text, cls, click) => { const b = tag("button", cls, text); b.type = "button"; b.onclick = click; return b; };
+  const place = () => places[+where.value || 0];
+  where.value = Math.max(0, places.findIndex(p => AegisSkills.samePlace(p, d.place))); words.value = d.words;
+  where.addEventListener("change", () => { d.place = place(); });
+  words.addEventListener("input", () => { d.words = words.value; });
+  const count = () => { d.out = out.value; len.textContent = `${out.value.trim().length} characters` + (out.value.trim().length > 118 ? ", takes two printed lines" : ""); };
+  out.addEventListener("input", count);
+  const show = (text, msg = "") => { out.value = text; result.hidden = false; count(); say2(msg); };
+  const ready = () => { if (words.value.trim().split(/\s+/).length >= 3) return true; say2("Write at least 3 words about what you did."); words.focus(); return false; };
+  const ai = btn("Write it for me (1 AI call)", "ghost small", async () => {
+    if (!ready()) return;
+    ai.disabled = true; ai.textContent = "Writing…";
+    const res = await chrome.runtime.sendMessage({ action: "DRAFT_BULLET", term, words: words.value, place: place(), baseId }).catch(e => ({ success: false, error: e.message }));
+    ai.disabled = false; ai.textContent = "Write it for me (1 AI call)";
+    if (!res?.success) { say2(res?.error || "Could not write it. Use your own words."); return; }
+    show(res.text, res.ok ? (res.check.length ? `Check this, you did not write it: ${res.check.join(", ")}` : "") : res.note);
+  });
+  const own = btn("Use my words", "ghost small", () => { if (ready()) show(AegisBulletDraft.tidy(words.value, AegisBulletDraft.bulletsAt(currentResume(), place()))); });
+  const add = btn("Add to my resume", "solid small", async () => {
+    const text = out.value.replace(/\s+/g, " ").trim(), p = place();
+    if (text.split(" ").length < 3) { say2("This line is too short."); return; }
+    add.disabled = true;
+    const res = await chrome.runtime.sendMessage({ action: "SAVE_BULLET", place: p, text, baseId }).catch(e => ({ success: false, error: e.message }));
+    add.disabled = false;
+    if (!res?.success) { say2(res?.error || "Could not add it."); return; }
+    if (draftLine === d) draftLine = null;
+    lastLine = { term, place: p, text, baseId };
+    await loadProfile(); renderMatch();
+    say(`Added to ${p.label} in ${res.resume}. Tailor again to use it.`, "ok");
+  });
+  const row1 = tag("div", "line-btns"), row2 = tag("div", "line-btns");
+  row1.append(ai, own, btn("Cancel", "linkish", close)); row2.append(add, len);
+  result.hidden = true; note.hidden = true;
+  result.append(label("Your new line (edit it if needed)", out), row2);
+  if (places.length > 1) box.append(label("Where", where));
+  box.append(label(`What did you do with ${term}? A few words, any language`, words), row1, note, result);
+  if (d.out !== null) show(d.out);
+  if (!kept) setTimeout(() => words.focus(), 0);
+  return box;
+}
+// Shown until the panel closes, so a wrong line can be taken back with one tap.
+function undoRow() {
+  const row = tag("div", "muted"), b = tag("button", "linkish", "Undo"), l = lastLine;
+  row.append(`Added to ${l.place.label}: "${l.text}" `, b);
+  b.onclick = async () => {
+    b.disabled = true;
+    const res = await chrome.runtime.sendMessage({ action: "SAVE_BULLET", place: l.place, text: l.text, baseId: l.baseId, remove: true }).catch(e => ({ success: false, error: e.message }));
+    if (!res?.success) { b.disabled = false; say(res?.error || "Could not undo.", "err"); return; }
+    lastLine = null; await loadProfile(); renderMatch(); say("Line removed.", "ok");
+  };
+  return row;
+}
+
 function renderUses() {
   const box = $("use-box"), places = AegisSkills.places(currentResume());
   const terms = scan ? [...new Set([...scan.gaps.map(g => g.term), ...(scan.unplaced || [])])] : [];
-  box.hidden = !terms.length || !places.length;
+  const undo = lastLine && lastLine.baseId === baseId ? [undoRow()] : [];
+  box.hidden = !places.length || !terms.length && !undo.length;
   if (box.hidden) { box.replaceChildren(); return; }
+  if (!terms.length) { box.replaceChildren(...undo); return; }
   const open = terms.filter(t => !AegisSkills.state(uses, t)), done = terms.filter(t => AegisSkills.state(uses, t)), MAX = 5;
   const kids = [tag("div", "group", "Where did you use these?"), tag("div", "muted", "Tap every place that is true. Only then is a skill written into that job or project. Not used it? Leave it empty.")];
   (showAllUses ? open : open.slice(0, MAX)).forEach(t => kids.push(useRow(t, places)));
   if (!open.length) kids.push(tag("div", "muted", "All answered for this job."));
   if (open.length > MAX && !showAllUses) { const more = tag("button", "linkish", `Show ${open.length - MAX} more`); more.onclick = () => { showAllUses = true; renderUses(); }; kids.push(more); }
-  if (done.length) { const d = tag("details"); d.append(tag("summary", "", `Answered (${done.length})`), ...done.map(t => useRow(t, places))); kids.push(d); }
-  box.replaceChildren(...kids);
+  if (done.length) { const d = tag("details"); d.open = done.some(t => isDrafting("uses", t)); d.append(tag("summary", "", `Answered (${done.length})`), ...done.map(t => useRow(t, places))); kids.push(d); }
+  box.replaceChildren(...undo, ...kids);
 }
 
 function selectedGaps() { return scan ? scan.gaps.map(g => g.term).filter(k => !excluded.has(k)) : []; }
@@ -743,6 +825,18 @@ function showTailored(fresh = false) {
     const d = tag("details"); d.open = true;
     d.append(tag("summary", "", "Where each skill went"), AegisCoverage.table(res.coverage));
     r.append(d);
+    // Skills the user used, but no line of that job or project is about them: offer to write one.
+    const places = AegisSkills.places(currentResume());
+    const noLine = res.coverage.map(c => {
+      const used = AegisSkills.get(uses, c.term)?.places || [];
+      return { term: c.term, at: places.filter(p => used.some(x => AegisSkills.samePlace(x, p)) && !c[p.kind === "project" ? "projects" : "experience"]) };
+    }).filter(x => x.at.length);
+    if (noLine.length) {
+      const box = tag("div", "no-line"), slot = tag("div"), opts = tag("div", "use-opts");
+      box.append(tag("b", "", "You used these, but no line says so"), tag("div", "muted", "Write one in a few words. It is added to your resume for every later job."), opts, slot);
+      noLine.forEach(({ term, at }) => { const b = tag("button", "use-opt", term); b.type = "button"; const open = () => slot.replaceChildren(bulletForm("result", term, at, () => slot.replaceChildren())); b.onclick = open; if (isDrafting("result", term)) open(); opts.append(b); });
+      r.insertBefore(box, d);
+    }
   }
 }
 $("btn-tailor").onclick = async () => {

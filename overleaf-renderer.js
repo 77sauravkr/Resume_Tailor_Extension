@@ -166,7 +166,7 @@ function buildOverleafResumeHTML(data, opts = {}) {
       <ul class="entry-bullets">${bullets(exp.bullets, 12)}</ul>
     </div>`).join("");
 
-  const projHtml = (data.projects || []).slice(0, 3).map((proj, idx) => `
+  const projHtml = (data.projects || []).map((proj, idx) => `
     <div class="entry" data-entry-type="project" data-idx="${idx}">
       <div class="entry-row">
         <span><strong data-field="proj-title">${formatHtmlText(proj.title)}</strong>${proj.techStack ? ` | <em data-field="proj-stack">${escapeHtml(proj.techStack)}</em>` : ""}</span>
@@ -182,7 +182,7 @@ function buildOverleafResumeHTML(data, opts = {}) {
       <div class="entry-row sub"><span data-field="edu-degree">${formatHtmlText(formatDegreeWithGpa(e))}</span><span data-field="edu-date">${formatHtmlText(e.date || "")}</span></div>
     </div>`).join("");
 
-  const achHtml = (data.achievements || []).slice(0, 3).map((a, idx) => {
+  const achHtml = (data.achievements || []).map((a, idx) => {
     if (a && typeof a === "object" && a.text) {
       const url = safeHref(a.link?.url);
       const link = url ? ` &mdash; <a href="${escapeAttr(url)}" target="_blank">${escapeHtml(a.link.label || "Details")}</a>` : "";
@@ -251,10 +251,17 @@ function fitResumePage(page) {
   // Phase B: Hide lower-priority bullets/achievements (without removing from DOM so edits keep full data)
   if (isOverflowing()) {
     const trim = el => { if (!el) return; el.dataset.fitTrimmed = "1"; el.style.display = "none"; };
-    const projectEntries = page.querySelectorAll('.entry[data-entry-type="project"]');
+    const visibleProjects = () => [...page.querySelectorAll('.entry[data-entry-type="project"]')].filter(e => !e.dataset.fitTrimmed);
     const expEntries = page.querySelectorAll('.entry[data-entry-type="experience"]');
 
+    // 0. More than 3 achievements or projects only stay when there is room. The last ones match the job least.
+    const shown = sel => [...page.querySelectorAll(sel)].filter(el => !el.dataset.fitTrimmed);
+    for (const sel of ['.achievements-list li', '.entry[data-entry-type="project"]']) {
+      for (let guard = 0; isOverflowing() && guard < 40 && shown(sel).length > 3; guard++) trim(shown(sel).pop());
+    }
+
     // 1. Last bullet of last project
+    const projectEntries = visibleProjects();
     if (isOverflowing() && projectEntries.length > 0) {
       const lastProj = projectEntries[projectEntries.length - 1];
       const bullets = lastProj.querySelectorAll('.entry-bullets li:not([data-fit-trimmed])');
@@ -283,7 +290,7 @@ function fitResumePage(page) {
 
     // 5. Still too long: from the entry that shows the most bullets, hide the last one (at least 3 stay)
     for (let guard = 0; isOverflowing() && guard < 40; guard++) {
-      const fullest = [...page.querySelectorAll(".entry")].map(e => [...e.querySelectorAll(".entry-bullets li:not([data-fit-trimmed])")]).sort((a, b) => b.length - a.length)[0] || [];
+      const fullest = [...page.querySelectorAll(".entry:not([data-fit-trimmed])")].map(e => [...e.querySelectorAll(".entry-bullets li:not([data-fit-trimmed])")]).sort((a, b) => b.length - a.length)[0] || [];
       if (fullest.length <= 3) break;
       trim(fullest[fullest.length - 1]);
     }
@@ -426,7 +433,7 @@ function buildOverleafLatexCode(data) {
       (expItems ? `\n  \\resumeItemListStart\n${expItems}\n  \\resumeItemListEnd` : "");
   }).join("\n\n");
 
-  const proj = (data.projects || []).slice(0, 3).map(pr => {
+  const proj = (data.projects || []).map(pr => {
     const links = (pr.links || []).map(l => href(l.url, l.label)).join(" $|$\n  ");
     const projItems = items(pr.bullets);
     return `  \\resumeProjectHeading
@@ -438,7 +445,7 @@ function buildOverleafLatexCode(data) {
         {${escapeLatex(e.institution)}}{${escapeLatex(e.location || "")}}
         {${escapeLatex(formatDegreeWithGpa(e))}}{${escapeLatex(e.date || "")}}`).join("\n");
 
-  const ach = (data.achievements || []).slice(0, 3).map(a => {
+  const ach = (data.achievements || []).map(a => {
     if (a && typeof a === "object" && a.text) {
       const url = safeHref(a.link?.url);
       const link = url ? ` ---\n  ${href(url, a.link.label || "Details")}` : "";

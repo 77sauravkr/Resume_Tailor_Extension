@@ -1,6 +1,6 @@
 // background.js - AI-backed actions (tailor, cover letter, answers) and opening pages
 
-importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js", "answer-bank.js", "skill-uses.js", "skill-gap.js");
+importScripts("profile-defaults.js", "autofill-data.js", "ai-service.js", "doc-storage.js", "tracker-store.js", "answer-bank.js", "skill-uses.js", "bullet-draft.js", "skill-gap.js");
 
 // Toolbar icon: how many questions are waiting for an answer.
 async function drawBadge() {
@@ -102,8 +102,8 @@ const handlers = {
       const isHit = r => r.status === "matched" || ai.hasTerm(text, r.term);
       hit = m.requirements.filter(isHit).length; total = m.requirements.length;
       skipped = m.requirements.filter(r => !isHit(r)).map(r => r.term);
-      after = Math.round(100 * hit / total);
-      before = Math.round(100 * m.requirements.filter(r => r.status === "matched").length / m.requirements.length);
+      after = scoreOf(m.requirements, isHit);
+      before = scoreOf(m.requirements, r => r.status === "matched");
     }
     data.atsBefore = before; data.atsAfter = after; data.atsMatched = hit; data.atsTotal = total; data.atsSkipped = skipped;   // the viewer header shows these
     // Track the job and keep this version so it can be reopened later (stored only in this browser).
@@ -145,6 +145,38 @@ const handlers = {
     } catch (e) {
       return { success: false, error: e.message };
     }
+  },
+
+  // One AI call: a bullet from the user's own words. Nothing is saved here.
+  async DRAFT_BULLET(m) {
+    const { resume, ai } = await load(m.baseId);
+    if (!ai.hasKey) return { success: false, error: "Add a free AI key in Settings, or use your own words." };
+    try {
+      return { success: true, ...await ai.draftBullet({ term: m.term, words: m.words, place: m.place, siblings: AegisBulletDraft.bulletsAt(resume, m.place) }) };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+
+  // Adds a bullet the user approved to the resume they tailor from, or takes it out again (undo).
+  async SAVE_BULLET(m) {
+    const { profile, baseId } = await load(m.baseId);
+    const s = await chrome.storage.local.get(["baseResumes", "masterGenericResume"]);
+    const gone = { success: false, error: "This job or project is no longer on your resume." };
+    const text = String(m.text || "").slice(0, 400);
+    if (baseId) {
+      const at = s.baseResumes.findIndex(b => b.id === baseId), data = AegisBulletDraft.inResume(s.baseResumes[at].data, m.place, text, !!m.remove);
+      if (!data) return gone;
+      s.baseResumes[at] = { ...s.baseResumes[at], data };
+      await chrome.storage.local.set({ baseResumes: s.baseResumes });
+      return { success: true, resume: s.baseResumes[at].name };
+    }
+    const next = AegisBulletDraft.inProfile(profile, m.place, text, !!m.remove);
+    if (!next) return gone;
+    // The resume page keeps its own copy, which may hold edits made there: add the line to that copy, do not rebuild it.
+    const master = (s.masterGenericResume && AegisBulletDraft.inResume(s.masterGenericResume, m.place, text, !!m.remove)) || AegisAutofillData.toResumeProfile(next);
+    await chrome.storage.local.set({ autofillProfile: next, masterGenericResume: master, candidateProfile: master });
+    return { success: true, resume: "your main resume" };
   },
 
   // Skill gaps across every tracked job. Local counting only, no AI call.

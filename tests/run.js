@@ -330,6 +330,71 @@ test("import joins a wrapped line that starts with a number or a capital, but ke
   assert.strictEqual(b.length, 3, "bullets without full stops stay apart: " + JSON.stringify(b));
 });
 
+// ---- what a job does not need, and what is only nice to have
+test("a skill the job says it does not use or need is no requirement", () => {
+  const ai = new AIService({});
+  for (const [jd, want] of [["We do not use PHP. Java is a must.", "Java"], ["No prior Kubernetes experience is required, but Docker is.", "Docker"], ["We don\u2019t use Angular, we use React.js.", "React.js"], ["PHP is not required.", ""],
+    ["You don't need to be an expert in Go.", "Go"], ["We do not require 5 years of Java.", "Java"], ["No experience required. Java and SQL.", "Java,SQL"], ["There is no downtime allowed on our Kafka cluster.", "Kafka"], ["Not only Java but also Python.", "Java,Python"],
+    ["Java is required but Spring is not required.", "Java"], ["Java is a must and PHP is not required.", "Java"], ["Java not required. Go is.", "Go"], ["We have no legacy code and Java is required.", "Java"],
+    ["No PHP, no Ruby, just Python.", "Python"], ["Java and PHP are not required, Kotlin is.", "Kotlin"], ["No SQL databases such as MongoDB", "MongoDB,SQL"], ["We do not expect you to know everything in this list: Java, Go", "Go,Java"]])
+    assert.strictEqual(ai.termsIn(jd).sort().join(), want, jd);
+});
+test("nice-to-have skills are marked, counted half and asked last", async () => {
+  const ai = new AIService({}), nice = jd => [...ai.analyzeJobFit(jd, {}).nice].sort().join();
+  assert.strictEqual(nice("Requirements:\nJava, Docker\nNice to have:\nRust, GraphQL\nResponsibilities:\nBuild with Kafka"), "GraphQL,Rust");
+  assert.strictEqual(nice("Java required, Python preferred."), "Python"); assert.strictEqual(nice("Docker (nice to have), Java and Go"), "Docker"); assert.strictEqual(nice("Redis is a plus. Redis cluster work is required."), "");
+  assert.strictEqual(nice("The preferred candidate must know Java."), "");
+  const r = await ai.scanJobFit("You need Docker and AWS and Kafka every day in this role. Nice to have: Rust, Scala.", mkResume(), { useAi: false });
+  assert.strictEqual(r.score, 25);   // 1 of 3 musts + 0 of 2 halves
+  assert.strictEqual(r.gaps.map(g => !!g.nice).join(), "false,false,true,true"); assert.strictEqual(r.requirements.filter(x => x.nice).length, 2);
+});
+test("skills of other fields are recognised", () => {
+  const ai = new AIService({}), miss = (jd, list) => list.filter(t => !ai.termsIn(jd).includes(t)).join();
+  assert.strictEqual(miss("SIEM, Burp Suite, ISO 27001, threat modelling", ["SIEM", "Burp Suite", "ISO 27001", "Threat Modeling"]), "");
+  assert.strictEqual(miss("RTOS, I2C, SPI, CAN bus, Cortex-M", ["RTOS", "I2C", "SPI", "CAN bus", "ARM Cortex"]), "");
+  assert.strictEqual(miss("ASP.NET Core, SignalR, Nuxt, SCSS, Xcode", ["ASP.NET Core", "SignalR", "Nuxt.js", "Sass", "Xcode"]), "");
+  assert.strictEqual(ai.termsIn("Envoy a message; temporal data; soc teams").join(), "Envoy");
+});
+
+// ---- import: every link keeps its place
+test("Code, Live and Demo links stay apart, and a Verify link is read", () => {
+  const urls = ["https://github.com/x/one", "https://one.example.com", "https://one.example.com/demo", "https://certs.example.com/1", "https://prof.example.com/2"];
+  const p = heuristic("Alex Sample\nalex@example.com\nProjects\nOne | React | Code | Live | Demo\nBuilt a page.\nAchievements\n\u2022 Cloud course badge \u2013 Verify\n\u2022 Solved 100 problems \u2013 Details", urls);
+  assert.strictEqual(JSON.stringify([p.projects[0].codeUrl, p.projects[0].liveUrl, p.projects[0].demoUrl]), JSON.stringify(urls.slice(0, 3)));
+  assert.strictEqual(p.achievements.map(a => a.url).join(), urls.slice(3).join()); assert.ok(!/Verify/.test(p.achievements[0].text));
+  const r = D.toResumeProfile(D.fromParsed ? D.fromParsed(p) : D.normalize({ resume: { projects: [{ title: "One", ...p.projects[0] }] } }));
+  assert.strictEqual(r.projects[0].links.map(l => l.label).join(), "Code,Live,Demo");
+});
+test("a fourth project and achievement are on the page and in the LaTeX", () => {
+  const R = require("../overleaf-renderer.js"), r = { ...mkResume(), education: [], achievements: ["one award", "two award", "three award", "four award"] };
+  r.projects = ["A1", "B2", "C3", "D4"].map(t => ({ title: "Project " + t, techStack: "Go", bullets: ["Built a thing"] }));
+  for (const out of [R.buildOverleafResumeHTML(r, { bodyOnly: true }), R.buildOverleafLatexCode(r)]) assert.ok(/Project D4/.test(out) && /four award/.test(out));
+});
+
+// ---- a new bullet from the user's own words
+const Dr = require("../bullet-draft.js"), CORP = { kind: "experience", name: "Example Corp", role: "Engineer" }, SHOP = { kind: "project", name: "Shop", role: "" };
+test("new bullet: own words are tidied to match the other bullets", () => {
+  assert.strictEqual(Dr.tidy("  - set up docker for tests. ", ["One.", "Two."]), "Set up docker for tests."); assert.strictEqual(Dr.tidy("set up docker.", ["One", "Two"]), "Set up docker"); assert.strictEqual(Dr.tidy("  "), "");
+});
+test("new bullet: added once, to that place only, and undo removes just it", () => {
+  const p = { work: [{ title: "Engineer", company: "Example Corp", description: "One\nTwo" }, { title: "Intern", company: "Demo Labs", description: "Three" }], resume: { projects: [{ title: "Shop", bullets: "Four" }] } };
+  let q = Dr.inProfile(Dr.inProfile(p, CORP, "Used Docker"), CORP, "Used Docker"); assert.strictEqual(q.work[0].description, "One\nTwo\nUsed Docker"); assert.strictEqual(q.work[1].description, "Three"); assert.strictEqual(p.work[0].description, "One\nTwo");
+  q = Dr.inProfile(q, CORP, "Used Docker", true); assert.strictEqual(q.work[0].description, "One\nTwo");
+  assert.strictEqual(Dr.inProfile(p, SHOP, "Used Redis").resume.projects[0].bullets, "Four\nUsed Redis"); assert.strictEqual(Dr.inProfile(p, { ...CORP, name: "Gone" }, "x y z"), null);
+  assert.strictEqual(Dr.inResume(mkResume(), SHOP, "Used Redis").projects[0].bullets.length, 3);
+});
+const draft = async (reply, words, term = "Docker") => { const ai = new AIService({ geminiKeys: ["k"] }); ai._callWithFallback = async p => { ai.prompt = p; return reply; }; return ai.draftBullet({ term, words, place: CORP, siblings: ["One"] }); };
+test("new bullet: a clean AI line is used, a tacked-on benefit is cut", async () => {
+  const a = await draft('"Set up a test environment with Docker"', "docker se test environment banaya"); assert.ok(a.ok); assert.strictEqual(a.text, "Set up a test environment with Docker");
+  const b = await draft("Set up a test environment with Docker, improving team efficiency.", "docker se test environment banaya"); assert.strictEqual(b.text, "Set up a test environment with Docker");
+});
+test("new bullet: an invented number or tool, or a lost skill, gives the user's words back", async () => {
+  for (const [r, why] of [["Set up 12 test environments with Docker", /number/], ["Set up tests with Docker and Kubernetes", /Kubernetes/], ["Set up a test environment for the team", /left out/], ["", /no usable/]]) {
+    const d = await draft(r, "docker se test environment banaya"); assert.ok(!d.ok && why.test(d.note), r + d.note); assert.strictEqual(d.text, "Docker se test environment banaya");
+  }
+  const c = await draft("Built a reliable test environment with Docker", "docker test environment banaya"); assert.ok(c.ok && c.check.includes("reliable"), JSON.stringify(c));
+});
+
 // ---- skill gap report
 const Gap = require("../skill-gap.js"), Ats = require("../ats-check.js"), Trk = require("../tracker-store.js");
 test("skill gaps: counts jobs, not mentions, and leaves out jobs without text", () => {

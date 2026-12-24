@@ -23,7 +23,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 ## Contents
 
 - [Features](#features)
-- [What's new](#whats-new-in-260)
+- [What's new](#whats-new-in-270)
 - [Install](#install)
 - [Get a free API key](#get-a-free-api-key)
 - [First-time setup](#first-time-setup)
@@ -44,6 +44,7 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | AI scan | Deeper comparison of your resume with the job, on a button click | Yes |
 | Tailor resume | Builds a 1-page resume for the job. Skills you confirm are written into that job or project | No (a key gives more natural wording) |
 | Where did you use it? | Asks once per skill: which job, which project, or only learned. The answer is remembered | No |
+| Write a new line | For a skill you used that no bullet mentions: write a few words in any language, check the line, add it to that job or project. Undo is one tap | Optional (1 call, or use your own words) |
 | Where each skill went | A table after tailoring: Summary, Skills, Work and Projects for every job keyword, with the reason when one is missing | No |
 | Skill gaps | Counts which skills your tracked jobs ask for most and your resume does not show | No |
 | Message to a recruiter | A LinkedIn note (200 characters) or short email, to a recruiter or someone who can refer you. You copy and send it | Yes (1 call per message) |
@@ -62,6 +63,17 @@ Plain JavaScript, Manifest V3, no build step, no server.
 | Weekly stats | Applications per week, interviews, offers, follow-ups due | No |
 | Base resumes | Named copies of your resume (for example Backend, Full-stack) to tailor from | No |
 | Resume history | Reopen any of your last tailored resumes later | No |
+
+## What's new in 2.7.0
+
+- **Write a line about it:** you used a skill, but no bullet says so? Type a few words in any language ("Docker se test environment banaya"). AI writes one bullet from them (1 call), or use your own words with no key. You check it, press **Add to my resume**, and it goes into that job or project of the resume you tailor from. A line with a number or tool you did not write is refused.
+- **Must have and nice to have:** skills the job calls "preferred", "a plus" or "nice to have" are shown apart and count half in the match score.
+- **Fix:** "We do not use PHP" or "Java is not required" no longer makes PHP or Java a requirement.
+- **Fix:** a 4th project or achievement was left off the page and out of the `.tex` file without a word. Now all are kept when they fit one page, and the viewer says how many lines are hidden when they do not.
+- **Fix:** a project with Code, Live and Demo links keeps all three after import (Demo used to replace Live). "Verify" links on certificates are read too.
+- **More skills are recognised:** security, embedded, networking, Android, iOS, .NET, frontend, backend, data and product work.
+
+Projects imported before 2.7.0 keep their old links. Check them in the profile editor, or import the resume again.
 
 ## What's new in 2.6.0
 
@@ -315,6 +327,7 @@ flowchart TB
 | `answer-bank.js` | Matches a form question to an answer you saved |
 | `job-fit.js` | Finds years, visa, work mode and notice rules in the job text |
 | `skill-uses.js` | Remembers where you used each skill |
+| `bullet-draft.js` | Adds a line you approved to one job or project, and undoes it |
 | `skill-gap.js` | Counts skills across your tracked jobs |
 | `coverage-view.js` | The "Where each skill went" table |
 | `ats-check.js` | Compares the text read from the PDF with your resume |
@@ -361,7 +374,8 @@ flowchart TB
 - Restoring a backup replaces the data in that browser. It does not merge two sets.
 - **ATS check** uses a simple reader on your device. Real applicant tracking systems differ, so a pass is a good sign, not a guarantee.
 - Skills are found by name from a fixed list. A tool that is not in the list is only found by the AI scan.
-- Without an AI key, confirmed skills are added with simple rules. When no line fits, the table says so and you add it in your own words.
+- Without an AI key, confirmed skills are added with simple rules. When no line fits, the side panel offers to write one with you.
+- "Not required" and "nice to have" are found with text rules, so unusual wording can be missed. You can untick any skill before tailoring.
 - AI text can be wrong. Check that every line of your resume and every answer is true.
 
 ## Testing

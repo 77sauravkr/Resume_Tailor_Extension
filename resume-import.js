@@ -428,8 +428,13 @@ const ResumeImport = (() => {
         const tail = head.match(/\s+((?:Code|Live|Demo|GitHub|Link|Website|Source)(?:\s*\|\s*(?:Code|Live|Demo|GitHub|Link|Website|Source))*)\s*$/i);
         if (tail) { labels = tail[1].split("|").map(x => x.trim().toLowerCase()); head = head.slice(0, tail.index); }
         const parts = head.split("|").map(p => p.trim());
-        curProj = { title: parts[0], techStack: parts.slice(1).map(x => x.replace(/[\s,;]+$/, "")).filter(Boolean).join(", "), codeUrl: "", liveUrl: "" };
-        for (const lab of labels) { const u = nextLink(); if (/live|demo|website/.test(lab)) curProj.liveUrl = u; else if (!curProj.codeUrl) curProj.codeUrl = u; else curProj.liveUrl = u; }
+        curProj = { title: parts[0], techStack: parts.slice(1).map(x => x.replace(/[\s,;]+$/, "")).filter(Boolean).join(", "), codeUrl: "", liveUrl: "", demoUrl: "" };
+        for (const lab of labels) {
+          const u = nextLink(), slot = /demo/.test(lab) ? "demoUrl" : /live|website/.test(lab) ? "liveUrl" : "codeUrl";
+          // each link keeps its own place; a second one of the same kind takes the next free place
+          const free = [slot, "liveUrl", "demoUrl"].find(k => !curProj[k]);
+          if (free) curProj[free] = u;
+        }
       } else projBullets.push(l);
     }
     flush();
@@ -453,7 +458,7 @@ const ResumeImport = (() => {
 
     // achievements
     const achievements = bulletsOf(sec("achievements")).map(t => {
-      const m = t.match(/\s*[–—-]\s*(Profile|Details|Link|Certificate|Credential|View)\s*$/i);
+      const m = t.match(/\s*[–—-]\s*(Profile|Details|Link|Certificate|Credential|View|Verify|Proof|Badge)\s*$/i);
       return { text: (m ? t.slice(0, m.index) : t).trim(), url: m ? nextLink() : "" };
     });
 

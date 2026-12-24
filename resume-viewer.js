@@ -570,7 +570,14 @@ document.getElementById("btn-bullets").addEventListener("click", () => {
 });
 
 // Lines fitResumePage() left out because the sheet is full.
-function hiddenLines() { return [...document.querySelectorAll("#resume-container [data-fit-trimmed]")]; }
+// A whole hidden project counts as each of its bullets.
+function hiddenLines() {
+  return [...document.querySelectorAll("#resume-container [data-fit-trimmed]")].flatMap(el => {
+    if (el.matches("li")) return el.closest(".entry[data-fit-trimmed]") ? [] : [el];
+    const li = [...el.querySelectorAll("li")];
+    return li.length ? li : [el];
+  });
+}
 
 // ---------- Where skills went: the table made when this resume was tailored ----------
 document.getElementById("btn-coverage").addEventListener("click", () => {
@@ -578,7 +585,7 @@ document.getElementById("btn-coverage").addEventListener("click", () => {
   panel.hidden = !open; btn.classList.toggle("active", open); btn.textContent = open ? "Hide skills table" : "Where skills went";
   if (!open) return;
   const head = document.createElement("div"), h = document.createElement("h3"), note = document.createElement("span");
-  head.className = "diff-head"; h.textContent = "Where each skill went"; note.textContent = "As tailored. Your later edits are not counted.";
+  head.className = "diff-head"; h.textContent = "Where each skill went"; note.textContent = "As tailored. Your later edits are not counted." + (hiddenLines().length ? " Some lines are hidden to fit one page, so a skill can be missing from the sheet." : "");
   head.append(h, note);
   panel.replaceChildren(head, AegisCoverage.table(resume.coverage));
 });

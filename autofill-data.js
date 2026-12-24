@@ -73,10 +73,10 @@
     })).filter(g => g.items);
     out.resume.projects = arr(parsed.projects).map(x => ({
       title: str(x.title), techStack: Array.isArray(x.techStack) ? x.techStack.join(", ") : str(x.techStack),
-      codeUrl: str(x.codeUrl), liveUrl: str(x.liveUrl), bullets: lines(x.bullets || x.description)
+      codeUrl: str(x.codeUrl), liveUrl: str(x.liveUrl), demoUrl: str(x.demoUrl), bullets: lines(x.bullets || x.description)
     })).filter(x => x.title);
     out.resume.achievements = arr(parsed.achievements).map(a => ({
-      text: (typeof a === "string" ? a : str(a.text)).replace(/\s+([.,;:])/g, "$1").replace(/\s*[-–—]\s*(Profile|Details|Link|Certificate|Credential)\s*$/i, "").trim(), url: typeof a === "string" ? "" : str(a.url)
+      text: (typeof a === "string" ? a : str(a.text)).replace(/\s+([.,;:])/g, "$1").replace(/\s*[-–—]\s*(Profile|Details|Link|Certificate|Credential|View|Verify|Proof|Badge)\s*$/i, "").trim(), url: typeof a === "string" ? "" : str(a.url)
     })).filter(a => a.text);
 
     const seen = new Set();
@@ -131,7 +131,7 @@
       })),
       projects: r.projects.map(x => ({
         title: x.title, techStack: x.techStack,
-        links: [["Code", x.codeUrl], ["Live", x.liveUrl]].filter(([, u]) => u).map(([label, url]) => ({ label, url })),
+        links: [["Code", x.codeUrl], ["Live", x.liveUrl], ["Demo", x.demoUrl]].filter(([, u]) => u).map(([label, url]) => ({ label, url })),
         bullets: splitLines(x.bullets)
       })),
       education: p.education.filter(e => e.school).map(e => ({

@@ -32,6 +32,7 @@ Nothing is sent to an AI provider unless you add an API key. When you do, text g
 | Tailoring a resume | Your summary, skills, work history and projects, where you said you used the skills, plus the job description, role and company |
 | Clicking **Check OpenRouter count** in Usage and limits | Only your OpenRouter key, to read your free-model request counter |
 | Clicking **Improve wording with AI** in the Bullet check | Up to 8 weak bullets, your skills and a short part of the job description |
+| Clicking **Write it for me** for a new resume line | The words you typed, the skill, the job title and employer (or project name), and up to 2 bullets from there |
 | Clicking **Write message** (recruiter or referral) | Your name, current title and employer, matching skills, up to 3 bullets, and a short part of the job description |
 | Generating a cover letter | Your name, summary, skills, work history and projects, plus the job description |
 | Autofill, for open-ended questions with no saved answer (a saved answer is used on your device and no request is made) | Your name, summary, skills, work history, projects, notice period, expected salary, city and country, plus the question and job description |
